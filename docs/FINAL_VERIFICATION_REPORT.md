@@ -91,11 +91,11 @@ The PostgreSQL run used a Neon branch identified by its server-reported branch I
 - Demo credentials are publicly documented and seeded in production. Do not use the installation for real private data without changing that policy and hardening the service.
 - Logout removes the browser cookie but does not revoke a previously copied JWT before expiry. Cross-site cookies can be blocked by browser privacy settings; no verified same-origin proxy exists. Authentication throttling is process-local.
 - The existing Vercel rewrite contains a placeholder. The observed deployment used direct backend requests; the placeholder is not a verified proxy.
-- No paid resources were created during this verification. Hosting settings, backups and production environment variable values were not inspected.
+- No paid resources were created during this verification. The user confirmed that a production recovery option covers deployment, but its details were not independently inspected. Hosting settings and production environment variable values were not inspected.
 
 ## Required next actions
 
-1. Confirm production recovery options and current revision without modifying production data. PostgreSQL migration and integration tests passed on an isolated test branch, but production recovery and revision have not been independently verified.
+1. Verify the current production revision without modifying production data. The user confirmed that recovery is available and chose to wait for the revision before pushing. PostgreSQL migration and integration tests passed on an isolated test branch; production recovery details and revision have not been independently verified.
 2. Review the local commit and any subsequent changes, rerun affected checks, and push only approved files. Do not include local assignment files or secrets.
 3. Monitor the resulting Render and Vercel deployments, inspect migration logs and deployment revisions, then repeat health, authentication and the complete synthetic production workflow.
 4. Decide whether deterministic phrase matching with human review meets the intended use; it cannot guarantee detection of every prohibited paraphrase.
