@@ -35,7 +35,15 @@ The Lovable preview runs on port 8080. Standard local Vite port follows your con
 
 Demo-only credentials: Marketing `marketing@example.edu` / `MarketingDemo123!`; Admissions `admissions@example.edu` / `AdmissionsDemo123!`. Admissions cannot access the campaign workspace. Browser demo roles are not secure and are never used in real API mode.
 
-Real API authentication uses an HttpOnly cookie; login and logout confirm the resulting session with the backend. For a cross-site frontend and backend, configure an exact CORS origin, `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none`. Browsers that block third-party cookies may prevent sign-in; use a verified same-origin deployment or allow the cookie rather than disabling those protections. JWTs are stateless: logging out removes the browser cookie but does not revoke a previously copied token before it expires.
+### Evaluator walkthrough
+
+1. Open the [deployed frontend](https://edmo-360-campaign-planner-tan.vercel.app/login). Select **Marketing team**, then **Sign in to workspace**; no personal credentials are required.
+2. Create a fictional campaign, generate recommendations, select channels and approve the plan. Generate, edit and approve the assets, then explicitly confirm the simulated launch.
+3. Review the launch and audit history. Sign out, select **Admissions advisor**, and sign in to see the access restriction.
+
+Demo data is shared: use fictional information only. No advertisements or messages are actually sent.
+
+Real API authentication uses an HttpOnly cookie; login and logout confirm the resulting session with the backend. The Vercel build uses the same-origin `/api/v1` rewrite configured in `vercel.json`; other builds use `VITE_API_BASE_URL`. For direct cross-site deployments, configure an exact CORS origin, `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none`; browsers blocking third-party cookies can prevent sign-in. JWTs are stateless: logging out removes the browser cookie but does not revoke a previously copied token before it expires.
 
 ## Included screens / routes
 
@@ -76,7 +84,7 @@ The assignment PDFs are intentionally excluded from Git.
 
 ## Checks
 
-Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, event-time serialization, launch gating, duplicate launch, and HTTP/network error handling. The latest local verification found 68 backend and 49 frontend tests passing, TypeScript and build passing, and lint passing with eight warnings. See [the final verification report](docs/FINAL_VERIFICATION_REPORT.md) for scope and limitations.
+Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, event-time serialization, launch gating, duplicate launch, and HTTP/network error handling. The latest local verification found 78 backend and 59 frontend tests passing, TypeScript and build passing, and lint passing with seven Fast Refresh warnings. See [the final verification report](docs/FINAL_VERIFICATION_REPORT.md) for scope and limitations.
 
 ## Architecture
 
@@ -120,8 +128,8 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 - The optional LLM provider adapter is not implemented; template generation works fully offline.
 - The original assignment PDF and HR/job PDF are stored locally under `assignment/` and are excluded from Git.
 - A synthetic production campaign completed a simulated launch and persisted on reload. After the event-time correction was pushed, the live API and UI showed the original local event time; see [the verification report](docs/FINAL_VERIFICATION_REPORT.md).
-- `vercel.json` contains an unused placeholder rewrite; the observed deployed frontend communicates directly with the backend. Do not rely on that rewrite without configuring and testing it.
-- Cross-site cookies may be blocked by browser privacy settings; no same-origin proxy has been verified.
+- The Vercel rewrite targets the configured Render backend; deploying this repository against another backend on Vercel requires updating that deployment-specific rewrite.
+- Direct cross-site cookies may be blocked by browser privacy settings.
 - Phrase-based compliance checks are not complete natural-language safety screening. Existing launch records created before the snapshot correction may not contain every asset reference.
 - Registration forms are previews and do not collect real student data.
 - The backend seeds publicly documented demo accounts even in production. Do not use it for real data until demo access and other production security controls are addressed.

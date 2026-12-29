@@ -4,7 +4,7 @@ import pytest
 
 from .conftest import brief
 from backend.app import main
-from backend.app.models import Campaign, LaunchRecord
+from backend.app.models import Asset, Campaign, LaunchRecord
 from backend.app.security import JWT_SECRET
 
 
@@ -216,21 +216,34 @@ def test_outcome_guarantee_rejected(marketing, campaign):
     {"body": "Employment is certain."},
     {"body": "We promise you a job."},
     {"body": "You will get a job after graduation."},
+    {"body": "ＧＵＡＲＡＮＴＥＥＤ-admission"},
+    {"body": "Guaran\u200bteed employment."},
+    {"body": "Admission is a certainty."},
+    {"body": "You'll definitely be accepted."},
+    {"body": "You will land a job."},
+    {"body": "100 percent acceptance."},
 ])
 def test_disclaimers_do_not_hide_prohibited_claims(marketing, campaign, content):
     c = plan_and_generate(marketing, campaign)
     ad = next(a for a in c["assets"] if a["channel"] == "Meta Ads")
     edited = marketing.patch(f"/api/v1/assets/{ad['id']}", json={"content": content}).json()
     result = marketing.post(f"/api/v1/assets/{ad['id']}/approve",
-                            json={"confirmed": True, "expected_version": edited["version"]})
+                            json={"confirmed": True, "expected_version": edited["version"],
+                                  "content": {"body": "Safe"}, "compliance": []})
     assert result.status_code == 422
 
 
-def test_negated_guarantee_is_not_a_promise(marketing, campaign):
+@pytest.mark.parametrize("body", [
+    "There is no guaranteed admission.",
+    "Admission is not guaranteed.",
+    "We do not guarantee employment.",
+    "We cannot guarantee admission.",
+])
+def test_negated_guarantee_is_not_a_promise(marketing, campaign, body):
     c = plan_and_generate(marketing, campaign)
     ad = next(a for a in c["assets"] if a["channel"] == "Meta Ads")
     edited = marketing.patch(f"/api/v1/assets/{ad['id']}", json={"content": {
-        "body": "There is no guaranteed admission."
+        "body": body
     }}).json()
     result = marketing.post(f"/api/v1/assets/{ad['id']}/approve",
                             json={"confirmed": True, "expected_version": edited["version"]})
@@ -326,6 +339,20 @@ def test_launch_unapproved_rejected(marketing, campaign):
     r = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch",
                        json={"confirmed": True, "expected_revision": current["revision"], "idempotency_key": "launch-1"})
     assert r.status_code == 422
+
+
+def test_launch_rechecks_previously_approved_content(marketing, campaign, db):
+    plan_and_generate(marketing, campaign)
+    approve_all(marketing, campaign)
+    current = marketing.get(f"/api/v1/campaigns/{campaign['id']}").json()
+    ad = next(a for a in current["assets"] if a["channel"] == "Meta Ads")
+    stored = db.get(Asset, ad["id"])
+    stored.content = {"body": "Admission is a certainty."}
+    db.commit()
+    result = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch", json={
+        "confirmed": True, "expected_revision": current["revision"], "idempotency_key": "claim-recheck"
+    })
+    assert result.status_code == 422
 
 
 def test_launch_without_confirmation(marketing, campaign):

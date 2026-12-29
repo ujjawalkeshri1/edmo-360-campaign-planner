@@ -28,16 +28,10 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog, StatusBadge, EmptyState } from "@/components/common";
 import { ChannelIcon } from "@/features/strategy";
-import { validateAsset, dateLabel, characterCount } from "@/features/rules";
+import { validateAsset, dateLabel, characterCount, assetTitle } from "@/features/rules";
 import { useWorkspace } from "@/features/workspace";
 import { api } from "@/services/api";
 import type { Asset, Campaign } from "@/types/campaign";
-export const assetTitle = (a: Asset) =>
-  a.asset_type === "AD"
-    ? `${a.channel} ad`
-    : a.asset_type === "LANDING_PAGE"
-      ? "Event landing page"
-      : "Registration form";
 export function AssetCard({ asset, campaign }: { asset: Asset; campaign: Campaign }) {
   const { act, busy } = useWorkspace();
   const [edit, setEdit] = useState(false);

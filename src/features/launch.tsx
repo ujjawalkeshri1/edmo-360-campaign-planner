@@ -15,7 +15,7 @@ import { ConfirmDialog, StatusBadge } from "@/components/common";
 import { useWorkspace } from "@/features/workspace";
 import { api } from "@/services/api";
 import { money, projections, dateLabel } from "@/features/rules";
-import { assetTitle } from "@/features/assets";
+import { assetTitle } from "@/features/rules";
 import type { Campaign } from "@/types/campaign";
 export function LaunchDetails({ campaign }: { campaign: Campaign }) {
   const { act, busy } = useWorkspace();

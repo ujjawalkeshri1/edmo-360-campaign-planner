@@ -10,6 +10,12 @@ async function liveApi() {
   return import("@/services/api");
 }
 describe("Real API errors and boundary", () => {
+  it("uses the same-origin proxy for Vercel deployments", async () => {
+    vi.stubGlobal("__EDMO_VERCEL_PROXY__", true);
+    vi.stubEnv("VITE_API_BASE_URL", "https://example.invalid/api/v1");
+    const { apiBaseUrl } = await liveApi();
+    expect(apiBaseUrl).toBe("/api/v1");
+  });
   it("opens explicitly configured compiled demos without calling FastAPI", async () => {
     vi.stubEnv("DEV", false);
     vi.stubEnv("VITE_USE_MOCK_API", "true");

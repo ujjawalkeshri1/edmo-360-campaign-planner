@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/api/v1/(.*)", "destination": "https://replace-with-render-api.example/api/v1/$1" }
+    { "source": "/api/v1/(.*)", "destination": "https://edmo-360-backend.onrender.com/api/v1/$1" }
   ]
 }

@@ -154,11 +154,26 @@ describe("Compliance", () => {
     ["Admission is assured.", "No admission guarantees"],
     ["Admission is certain.", "No admission guarantees"],
     ["Employment is certain.", "No outcome guarantees"],
+    ["ＧＵＡＲＡＮＴＥＥＤ-admission", "No admission guarantees"],
+    ["Guaran\u200bteed employment.", "No outcome guarantees"],
+    ["Admission is a certainty.", "No admission guarantees"],
+    ["You'll definitely be accepted.", "No admission guarantees"],
+    ["You will land a job.", "No outcome guarantees"],
+    ["100 percent acceptance.", "No admission guarantees"],
     ["We promise you a job.", "No outcome guarantees"],
     ["You will get a job after graduation.", "No outcome guarantees"],
   ])("blocks the claim %s", (text, rule) => {
     const checks = validateAsset(asset({ channel: "Meta Ads", content: { body: text } }));
     expect(checks.find((check) => check.name === rule)?.passed).toBe(false);
+  });
+  it.each([
+    "Admission is not guaranteed.",
+    "We do not guarantee employment.",
+    "We cannot guarantee admission.",
+  ])("allows the disclaimer %s", (body) => {
+    expect(
+      validateAsset(asset({ channel: "Meta Ads", content: { body } })).every((c) => c.passed),
+    ).toBe(true);
   });
   it("blocks missing email consent", () =>
     expect(

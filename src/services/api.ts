@@ -9,10 +9,14 @@ import type {
   Workspace,
   WorkspaceInfo,
 } from "@/types/campaign";
+declare const __EDMO_VERCEL_PROXY__: boolean;
 export const isMockMode =
   import.meta.env["VITE_USE_MOCK_API"] === "true" ||
   (import.meta.env.DEV && import.meta.env["VITE_USE_MOCK_API"] !== "false");
-export const apiBaseUrl = import.meta.env["VITE_API_BASE_URL"] || "http://localhost:8000/api/v1";
+export const apiBaseUrl =
+  typeof __EDMO_VERCEL_PROXY__ !== "undefined" && __EDMO_VERCEL_PROXY__
+    ? "/api/v1"
+    : import.meta.env["VITE_API_BASE_URL"] || "http://localhost:8000/api/v1";
 export class ApiError extends Error {
   constructor(
     public status: number,

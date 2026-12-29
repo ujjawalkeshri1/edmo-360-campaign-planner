@@ -35,36 +35,52 @@ export const statusLabels: Record<Campaign["status"], string> = {
   LAUNCHED: "Launched",
 };
 function hasClaim(content: Record<string, string>, patterns: RegExp[]) {
-  const text = Object.values(content).join(" ");
+  const text = Object.values(content)
+    .join(" ")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
+    .replace(/’/g, "'")
+    .replace(/[\s\-_]+/g, " ");
   return patterns.some((pattern) =>
     Array.from(text.matchAll(pattern)).some(
-      (match) => !/\b(?:no|not|never|isn't|doesn't)\s+$/i.test(text.slice(0, match.index)),
+      (match) =>
+        !/\b(?:no|not|never|cannot|can't|won't|don't|isn't|doesn't)\s+$/i.test(
+          text.slice(0, match.index),
+        ),
     ),
   );
 }
 export const characterCount = (value: string) => Array.from(value).length;
+export const assetTitle = (a: Asset) =>
+  a.asset_type === "AD"
+    ? `${a.channel} ad`
+    : a.asset_type === "LANDING_PAGE"
+      ? "Event landing page"
+      : "Registration form";
 export function validateAsset(asset: Asset) {
   const checks = [
     {
       name: "No admission guarantees",
       passed: !hasClaim(asset.content, [
-        /\bguaranteed\s+(?:admission|acceptance)\b/gi,
-        /\b100%\s+(?:admission|acceptance)\b/gi,
-        /\byou\s+will\s+be\s+(?:admitted|accepted)\b/gi,
-        /\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:admission|acceptance)\b/gi,
-        /\b(?:admission|acceptance)\s+(?:is\s+)?(?:guaranteed|assured|promised|certain)\b/gi,
-        /\byou\s+will\s+(?:get|receive|secure)\s+(?:admission|acceptance)\b/gi,
+        /\b(?:guaranteed|assured|certain)\s+(?:your\s+|a\s+)?(?:admission|acceptance)\b/gi,
+        /\b100\s*(?:%|percent)\s+(?:admission|acceptance)\b/gi,
+        /\byou(?:\s+will|'ll)\s+(?:definitely\s+)?(?:be\s+)?(?:admitted|accepted)\b/gi,
+        /\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+|your\s+)?(?:admission|acceptance)\b/gi,
+        /\b(?:admission|acceptance)\s+(?:is\s+|will\s+be\s+|'s\s+)?(?:guaranteed|assured|promised|certain|a\s+certainty)\b/gi,
+        /\byou(?:\s+will|'ll)\s+(?:definitely\s+)?(?:get|receive|secure|land)\s+(?:a\s+|your\s+)?(?:admission|acceptance)\b/gi,
       ]),
       message: "Remove any promise of guaranteed admission.",
     },
     {
       name: "No outcome guarantees",
       passed: !hasClaim(asset.content, [
-        /\bguaranteed\s+(?:(?:a\s+)?job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b/gi,
-        /\b100%\s+(?:placement|employment|job\s+placement)\b/gi,
-        /\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+)?(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b/gi,
-        /\b(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+)?(?:guaranteed|assured|promised|certain)\b/gi,
-        /\byou\s+will\s+(?:get|receive|secure)\s+(?:a\s+)?(?:job|employment)\b/gi,
+        /\b(?:guaranteed|assured|certain)\s+(?:your\s+|a\s+)?(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b/gi,
+        /\b100\s*(?:%|percent)\s+(?:placement|employment|job\s+placement|job|salary|career\s+outcomes|success)\b/gi,
+        /\byou(?:\s+will|'ll)\s+(?:definitely\s+)?(?:be\s+)?(?:hired|employed)\b/gi,
+        /\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+|your\s+)?(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b/gi,
+        /\b(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+|will\s+be\s+|'s\s+)?(?:guaranteed|assured|promised|certain|a\s+certainty)\b/gi,
+        /\byou(?:\s+will|'ll)\s+(?:definitely\s+)?(?:get|receive|secure|land)\s+(?:a\s+|your\s+)?(?:job|employment|salary|career\s+outcomes|success)\b/gi,
       ]),
       message: "Remove any promise of guaranteed outcomes.",
     },

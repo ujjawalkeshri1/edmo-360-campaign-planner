@@ -1,24 +1,31 @@
 import re
-from typing import Iterable
+import unicodedata
 
 
+OUTCOME = r"(?:admission|acceptance|(?:a\s+)?job(?:\s+placement)?|placement|employment|salary|career\s+outcomes|success)"
 GUARANTEE_PATTERNS = [
-    r"\bguaranteed\s+(?:admission|acceptance|(?:a\s+)?job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b",
-    r"\b100%\s+(?:acceptance|placement|employment|admission|job\s+placement)\b",
-    r"\byou\s+will\s+be\s+(?:admitted|accepted)\b",
-    r"\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+)?(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b",
-    r"\b(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+)?(?:guaranteed|assured|promised|certain)\b",
-    r"\byou\s+will\s+(?:get|receive|secure)\s+(?:a\s+)?(?:admission|acceptance|job|employment)\b",
+    rf"\b(?:guaranteed|assured|certain)\s+(?:your\s+|a\s+)?{OUTCOME}\b",
+    rf"\b100\s*(?:%|percent)\s+{OUTCOME}\b",
+    r"\byou(?:\s+will|'ll)\s+(?:definitely\s+)?(?:be\s+)?(?:admitted|accepted|hired|employed)\b",
+    rf"\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+|your\s+)?{OUTCOME}\b",
+    rf"\b{OUTCOME}\s+(?:is\s+|will\s+be\s+|'s\s+)?(?:guaranteed|assured|promised|certain|a\s+certainty)\b",
+    rf"\byou(?:\s+will|'ll)\s+(?:definitely\s+)?(?:get|receive|secure|land)\s+(?:a\s+|your\s+)?{OUTCOME}\b",
 ]
+
+
+def normalized_claim_text(content: dict) -> str:
+    text = unicodedata.normalize("NFKC", " ".join(str(value) for value in content.values())).casefold()
+    text = re.sub(r"[\u200b-\u200d\ufeff]", "", text).replace("’", "'")
+    return re.sub(r"[\s\-_]+", " ", text)
 
 
 class ComplianceService:
     def validate_asset(self, asset_type: str, channel: str | None, content: dict) -> list[dict]:
         violations = []
-        text = " ".join(str(value) for value in content.values())
+        text = normalized_claim_text(content)
         matches = (match for pattern in GUARANTEE_PATTERNS
                    for match in re.finditer(pattern, text, flags=re.IGNORECASE))
-        if any(not re.search(r"\b(?:no|not|never|isn't|doesn't)\s+$",
+        if any(not re.search(r"\b(?:no|not|never|cannot|can't|won't|don't|isn't|doesn't)\s+$",
                              text[:match.start()], flags=re.IGNORECASE)
                for match in matches):
             violations.append({
