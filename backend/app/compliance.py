@@ -7,7 +7,7 @@ GUARANTEE_PATTERNS = [
     r"\b100%\s+(?:acceptance|placement|employment|admission|job\s+placement)\b",
     r"\byou\s+will\s+be\s+(?:admitted|accepted)\b",
     r"\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+)?(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b",
-    r"\b(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+)?(?:guaranteed|assured|promised)\b",
+    r"\b(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+)?(?:guaranteed|assured|promised|certain)\b",
     r"\byou\s+will\s+(?:get|receive|secure)\s+(?:a\s+)?(?:admission|acceptance|job|employment)\b",
 ]
 

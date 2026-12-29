@@ -70,13 +70,13 @@ Repository: https://github.com/ujjawalkeshri1/edmo-360-campaign-planner
 
 Verified branch: `main`
 
-GitHub reported Vercel success for commit `3bae49608027178cd7a6dc50ade453c6f363cae7`. The active backend revision was not independently verified, and the local changes described in the verification report have not been deployed by this audit.
+The user reported that Render deployed commit `98af19f` and completed migration `20261229_0003`. A later event-time correction was pushed as `db7696e`; the corrected behavior was observed in the live API and UI. GitHub reported Vercel success for `db7696e`. Render's active commit and logs were not independently accessible.
 
 The assignment PDFs are intentionally excluded from Git.
 
 ## Checks
 
-Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, launch gating, duplicate launch, and HTTP/network error handling. The latest local verification found 62 backend and 47 frontend tests passing, TypeScript and build passing, and lint passing with eight warnings. See [the final verification report](docs/FINAL_VERIFICATION_REPORT.md) for scope and limitations.
+Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, event-time serialization, launch gating, duplicate launch, and HTTP/network error handling. The latest local verification found 68 backend and 49 frontend tests passing, TypeScript and build passing, and lint passing with eight warnings. See [the final verification report](docs/FINAL_VERIFICATION_REPORT.md) for scope and limitations.
 
 ## Architecture
 
@@ -119,7 +119,7 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 
 - The optional LLM provider adapter is not implemented; template generation works fully offline.
 - The original assignment PDF and HR/job PDF are stored locally under `assignment/` and are excluded from Git.
-- The public [frontend](https://edmo-360-campaign-planner-tan.vercel.app), backend [health](https://edmo-360-backend.onrender.com/health), and [API docs](https://edmo-360-backend.onrender.com/docs) responded during the latest check. The pending local changes are not yet production-verified.
+- A synthetic production campaign completed a simulated launch and persisted on reload. After the event-time correction was pushed, the live API and UI showed the original local event time; see [the verification report](docs/FINAL_VERIFICATION_REPORT.md).
 - `vercel.json` contains an unused placeholder rewrite; the observed deployed frontend communicates directly with the backend. Do not rely on that rewrite without configuring and testing it.
 - Cross-site cookies may be blocked by browser privacy settings; no same-origin proxy has been verified.
 - Phrase-based compliance checks are not complete natural-language safety screening. Existing launch records created before the snapshot correction may not contain every asset reference.
@@ -130,9 +130,9 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 
 Render startup runs Alembic before Uvicorn; PostgreSQL URLs are normalized to psycopg 3. The audit-reference migration passed an upgrade and repeated upgrade on an isolated Neon PostgreSQL test branch, including a synthetic historical audit reference and foreign-key enforcement. A separate fresh PostgreSQL database also passed initialization and the API workflow. Docker was unavailable. The live health endpoint returned HTTP 200 after an initial 502 of unverified cause, but the latest Render deployment ID, revision, migration logs and settings were not independently accessible.
 
-The user confirmed that a production recovery option is available; its details were not independently verified. Before deploying the pending changes, verify the current production database revision without modifying production data. Review the migration and its guarded downgrade. Check `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and appropriate `COOKIE_SAMESITE` in Render without exposing values. Do not apply the blueprint blindly: it can provision a separate database.
+The user confirmed production was at `20261229_0002` before deployment, that a recovery option was available, and subsequently reported that migration `20261229_0003` completed. These statements were not independently verified through Render or the production database. Check `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and appropriate `COOKIE_SAMESITE` in Render without exposing values. Do not apply the blueprint blindly: it can provision a separate database.
 
-After deployment, inspect Render and Vercel status and logs; verify health, API docs, authentication, and a synthetic end-to-end workflow. See [the verification report](docs/FINAL_VERIFICATION_REPORT.md).
+Inspect Render and Vercel status and logs after deployments, and repeat health, API and authentication checks. See [the verification report](docs/FINAL_VERIFICATION_REPORT.md).
 
 ## What to build next
 

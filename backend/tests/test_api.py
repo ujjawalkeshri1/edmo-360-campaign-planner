@@ -212,6 +212,8 @@ def test_outcome_guarantee_rejected(marketing, campaign):
     {"body": "We guarantee you a job."},
     {"body": "Admission is guaranteed."},
     {"body": "Admission is assured."},
+    {"body": "Admission is certain."},
+    {"body": "Employment is certain."},
     {"body": "We promise you a job."},
     {"body": "You will get a job after graduation."},
 ])

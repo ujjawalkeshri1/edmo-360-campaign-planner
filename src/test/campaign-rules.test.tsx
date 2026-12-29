@@ -152,6 +152,8 @@ describe("Compliance", () => {
   });
   it.each([
     ["Admission is assured.", "No admission guarantees"],
+    ["Admission is certain.", "No admission guarantees"],
+    ["Employment is certain.", "No outcome guarantees"],
     ["We promise you a job.", "No outcome guarantees"],
     ["You will get a job after graduation.", "No outcome guarantees"],
   ])("blocks the claim %s", (text, rule) => {

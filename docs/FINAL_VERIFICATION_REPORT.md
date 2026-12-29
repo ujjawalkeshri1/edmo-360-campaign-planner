@@ -2,101 +2,97 @@
 
 Verification date: 2026-12-29
 
-## Verdict: not ready for final submission
+## Verdict: not ready — critical requirements remain
 
-The public services are reachable, and the local workflow and regression suites passed as described below. The local corrections passed isolated PostgreSQL verification but have **not** been deployed. Phrase-based claim detection is incomplete, and the complete production workflow was not rerun. HTTP availability alone is not proof of production readiness.
+An end-to-end synthetic campaign reached simulated launch in production, and the isolated PostgreSQL migration checks passed. A production event-time error discovered during that workflow was corrected, tested locally and verified in the live API and UI. However, the required prohibition on admission or outcome promises remains only partially verified: deterministic phrase matching cannot recognize every paraphrase. Render's deployment status, exact active commit and logs were not independently available.
 
 ## Requirement coverage
 
-These are sanitized summaries. PASS refers only to the stated evidence; PARTIAL means additional verification or implementation remains.
+PASS applies only to the evidence stated. PARTIAL means an aspect remains unverified or limited; this table does not certify every possible input or interface control.
 
-| Area                              | Status         | Evidence                                                                                                                                                                                               |
-| --------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Brief and saved campaign          | PASS           | Real local browser created a campaign; reload and backend restart preserved it.                                                                                                                        |
-| Channel planning                  | PASS           | Local browser displayed six options, selected one and confirmed the plan; backend tests cover allocation and estimates.                                                                                |
-| Creative generation               | PASS           | Local browser generated one selected ad, landing page and form without an API key; backend tests also cover eight assets.                                                                              |
-| Edits, regeneration and approvals | PASS           | Backend tests cover approval invalidation, stale versions and plan changes with foreign keys enforced.                                                                                                 |
-| Length and consent checks         | PASS           | Backend tests cover 30/31 and 90/91 boundaries, Unicode, missing consent and preselected consent; frontend tests cover matching boundaries.                                                            |
-| Prohibited promises               | PARTIAL        | Regression tests cover representative admission and employment promises, including mixed disclaimers. The deterministic matcher cannot recognize every paraphrase. Local corrections are not deployed. |
-| Launch gating and simulation      | PARTIAL        | Local browser/API: unapproved launch returned 422, confirmation was shown, launch succeeded and a different-key duplicate returned 409. Complete production flow not rerun.                            |
-| Marketing and Admissions roles    | PASS           | Production browser showed Marketing dashboard and Admissions restriction; Admissions API requests to campaigns, audit and launch returned 403.                                                         |
-| Audit records                     | PASS           | Nine local campaign events contained actor, timestamp and action; tests retain asset references after plan changes.                                                                                    |
-| Persistence                       | PASS           | Local simulated launch survived page reload and a backend restart using the same isolated SQLite database.                                                                                             |
-| Offline generation                | PASS           | Real local API generated assets with the template provider and no external API key.                                                                                                                    |
-| Test coverage                     | PASS           | 62 backend and 47 frontend tests passed locally; tests include authorization, checks and gates.                                                                                                        |
-| Documentation                     | PARTIAL        | README includes setup, architecture, model, decisions, limitations, AI usage and next steps. Full setup scripts were not executed end to end.                                                          |
-| Live deployment                   | PARTIAL        | Public frontend, backend health and docs returned HTTP 200; the local corrections have not been deployed by this audit.                                                                                |
-| Submission                        | NOT VERIFIED   | No submission was sent; evaluator access has not been verified.                                                                                                                                        |
-| External LLM provider             | NOT APPLICABLE | Optional adapter is not implemented.                                                                                                                                                                   |
-| Conversational workflow           | PARTIAL        | Optional parser exists; a complete conversational workflow was not verified.                                                                                                                           |
+| Area | Status | Evidence |
+| --- | --- | --- |
+| Brief and saved campaign | PASS | Production synthetic campaign was created and persisted on reload. After the event-time correction, the API and Launch Center showed the original 17:00 America/New_York. |
+| Channel planning | PASS | Production generated six strategies, allocated $1,500 to Google Search, displayed 50 estimated registrations and explicitly approved the plan. |
+| Creative generation | PASS | Production generated an ad, landing page and form; local generation also succeeded without an API key. |
+| Edits, regeneration and approvals | PASS | Production regeneration replaced an approved ad with a draft. Backend and isolated PostgreSQL tests cover edit and plan-change invalidation with foreign keys enforced. |
+| Length and consent checks | PASS | Backend tests cover 30/31 and 90/91 boundaries, Unicode, missing and preselected consent; frontend tests cover matching boundaries. Production approval without consent returned 422. |
+| Prohibited promises | PARTIAL | Tests cover representative admission and employment promises, including mixed disclaimers; production rejected a prohibited admission claim. Phrase matching cannot recognize every paraphrase. |
+| Launch gating and simulation | PASS | Production rejected an unapproved launch with 422, required explicit confirmation, completed a simulated launch and rejected a different-key duplicate with 409. No real ads were launched. |
+| Marketing and Admissions roles | PASS | Production Marketing login reached the dashboard; Admissions saw the restricted page, and direct campaign, audit and launch requests returned 403. |
+| Audit records | PASS | Sixteen production synthetic-campaign records contained actor, timestamp and action. Tests retain asset references after plan changes. |
+| Persistence | PARTIAL | Production launch persisted on reload; local SQLite persistence survived a backend restart. Production persistence after a backend restart was not independently verified. |
+| Offline generation | PASS | A local real API generated assets with the template provider and no external API key. |
+| Test coverage | PASS | 68 backend and 49 frontend tests passed locally, including authorization, compliance and launch gates. |
+| Documentation | PARTIAL | README documents setup, architecture, data model, decisions, limitations, AI usage and future work. The complete setup scripts were not executed end to end. |
+| Live deployment | PARTIAL | Public frontend, health and docs returned HTTP 200; the user reported migration `0003` deployed, and the event-time correction was observed live. Render's exact active commit and logs were not independently available. |
+| Submission | NOT VERIFIED | No submission was sent; evaluator access has not been verified. |
+| External LLM provider | NOT APPLICABLE | Optional adapter is not implemented. |
+| Conversational workflow | PARTIAL | Optional parser exists; a complete conversational workflow was not verified. |
 
-The private matrix groups the mandatory requirements into 15 audit categories: 10 PASS, 4 PARTIAL and 1 NOT VERIFIED (10/15, or 66.7%, fully verified). This is a category-level accounting, not an assurance that every individual control or browser path was exercised.
+These are grouped categories, not a guarantee that every mandatory control or browser path was exercised.
 
-## Issues reproduced and corrected locally
+## Issues reproduced and corrected
 
-1. **Claim-check bypass:** a denial elsewhere in the text suppressed a separate prohibited claim. Matching is now evaluated per claim, including claims split across fields; additional common wording and focused API/client tests were added. It remains a limited phrase matcher, not comprehensive semantic review.
-2. **Foreign-key failures on plan changes:** removing assets with audit references, or deleting recommendations before their assets, produced HTTP 500 with enforced foreign keys. A migration preserves the historical asset identifier, then plan changes detach the live foreign key and discard assets before recommendations. Tests cover brief changes, recommendation changes, regeneration and retained audit references.
-3. **Incomplete launch snapshot:** landing page and form previously shared a snapshot key, overwriting one reference. New snapshots use asset IDs. Historical snapshots were not modified and may be incomplete.
-4. **Unicode boundary mismatch:** JavaScript counted UTF-16 units while the backend counted Unicode code points. Client checks and displayed counters now match the backend for tested supplementary characters.
-5. **Misleading consent status:** a preselected consent field was rejected by approval but omitted from returned compliance failures. The response now reports it.
-6. **Local startup migration path:** the Windows startup script invoked Alembic from the wrong directory. The corrected migration invocation reached head on an isolated SQLite database.
-7. **Expiring example:** the example brief and backend test fixture used a fixed near-term date. Both now choose a future date.
+1. Claim checking previously allowed a denial elsewhere to suppress a separate prohibited claim. Matching is now per claim, including claims split across fields. It remains a limited phrase matcher requiring human review.
+2. Plan changes caused foreign-key failures when deleting assets with audit references or recommendations before assets. Migration `20261229_0003` preserves historical asset identifiers; dependent deletion ordering and regression tests were corrected.
+3. Landing-page and form launch references shared a snapshot key. New snapshots use asset IDs; historical snapshots were not rewritten and may be incomplete.
+4. Client and server character counts differed for supplementary Unicode characters. Tested counters now use matching code-point counts.
+5. Preselected consent was rejected but omitted from compliance failures; the response now reports it.
+6. The Windows startup script invoked Alembic from the wrong directory; the corrected invocation reached head on an isolated SQLite database.
+7. An example brief and backend fixture used a fixed near-term date; both now choose a future date.
+8. PostgreSQL returned a timezone-aware event as UTC, and the API paired its UTC clock time with the campaign's local timezone. The correction converts aware timestamps to the campaign timezone while retaining SQLite's naive wall time. Winter, summer, date rollover and naive timestamps passed regression tests; the live API and Launch Center subsequently showed the original local time.
+9. Approval accepted the claims "Admission is certain" and "Employment is certain". Local backend and frontend checks now reject these tested claims. Live verification of this additional correction remains pending.
 
 ## Automated verification
 
-| Check                                   | Result                                                                                                                                               |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `python -m pytest backend\tests -q`     | 62 passed, 0 failed, 0 skipped; 100 warnings. Warnings include FastAPI/Starlette deprecations and intentionally short test-only JWT secret warnings. |
-| `npm test`                              | 47 passed in 4 files, 0 failed, 0 skipped.                                                                                                           |
-| `npx tsc --noEmit`                      | Passed.                                                                                                                                              |
-| `npm run lint`                          | 0 errors, 8 Fast Refresh warnings.                                                                                                                   |
-| `npm run build`                         | Passed.                                                                                                                                              |
-| `npm audit`                             | 0 vulnerabilities reported.                                                                                                                          |
-| `pip-audit -r backend\requirements.txt` | No known vulnerabilities reported for resolved requirements.                                                                                         |
-| Docker build/container imports          | NOT TESTED: Docker unavailable.                                                                                                                      |
-| SQLite migrations                       | Fresh upgrade through `20261229_0003`, upgrade with existing audit data, foreign-key checks and guarded downgrade tested on isolated databases.      |
-| PostgreSQL/Neon migrations              | PASS on isolated test branch: verified the branch identity from PostgreSQL, upgraded 0002 to 0003 and repeated the upgrade, preserved synthetic audit references and original user/workspace data, and enforced the asset foreign key. Fresh initialization and API integration also passed in a separate disposable database. |
+| Check | Result |
+| --- | --- |
+| Backend suite | 68 passed, 0 failed; 112 warnings. |
+| Frontend suite | 49 passed in 4 files, 0 failed. |
+| TypeScript | Passed. |
+| Lint | 0 errors; 8 Fast Refresh warnings. |
+| Production build | Passed. |
+| npm audit | 0 vulnerabilities reported at the audit. |
+| pip-audit of backend requirements | No known vulnerabilities reported at the audit. |
+| Docker build/container imports | NOT TESTED: Docker unavailable. |
+| SQLite migrations | Fresh upgrade through `20261229_0003`, upgrade with existing audit data, foreign-key checks and guarded downgrade tested on isolated databases. |
+| PostgreSQL/Neon migrations | PASS on isolated test branch: verified the branch identity from PostgreSQL, upgraded `0002` to `0003` and repeated the upgrade, preserved synthetic audit references and original user/workspace data, and enforced the asset foreign key. Fresh initialization and API integration also passed in a separate disposable database. |
 
-The PostgreSQL run used a Neon branch identified by its server-reported branch ID, not production. Before upgrade, the branch contained no campaign, asset or audit rows, so a synthetic historical asset and audit record were inserted to test the backfill. A fresh database exercised registration, campaign planning, asset approval and invalidation, compliance, consent, launch, duplicate prevention, audit preservation and workspace isolation; it was removed after success. An earlier fresh database was retained after a verification-script request omitted the required launch revision. No application defect was established by that failed test; the corrected request passed.
+The test branch initially contained no campaign, asset or audit rows, so a synthetic historical asset and audit were inserted to test the backfill. The fresh database exercised registration, planning, approval and invalidation, compliance, consent, launch, duplicate prevention, audit preservation and workspace isolation; it was removed after success. An earlier failed-harness database remains on the test branch. The corrected test request passed; no production database was reset or truncated.
 
 ## Browser and API verification
 
 ### Local isolated database, real API
 
-- Marketing login and dashboard: PASS.
-- Create brief, generate six options, select Google Search and approve the plan: PASS.
-- Generate three required assets and approve them: PASS. The automation's wait for the last approval button timed out because the UI advanced automatically; the subsequent launch screen showed all three assets approved.
-- Pre-approval launch: HTTP 422; launch control disabled: PASS.
-- Confirmation dialog, simulated launch and asset list: PASS.
-- Different-key duplicate launch: HTTP 409: PASS.
-- Audit: nine records with actor, timestamp and action: PASS.
-- Reload and backend restart with the same database: PASS.
-- Synthetic workspace registration and initial empty campaign list: PASS. The new user received 404 for another workspace's campaign, audit and asset.
-- Full UI exercise of every control: NOT TESTED. Automated tests cover selected registration and isolation cases.
+- Marketing login, six strategy options, planning, generation, three approvals and a confirmed simulated launch passed.
+- Pre-approval launch returned 422; a different-key duplicate returned 409. Audit records contained actor, timestamp and action.
+- Launch survived reload and backend restart. A separate workspace received 404 for another workspace's campaign, audit and asset.
+- Every UI control was not individually exercised.
 
 ### Public deployment
 
-- Frontend, backend `/health` and `/docs`: HTTP 200. A subsequent health check initially returned 502, then returned 200 after the docs request completed; the cause of the initial 502 was not verified.
-- Marketing demo login and dashboard: PASS.
-- Marketing logout redirected to login; subsequent `/auth/me` returned 401 and direct campaign navigation redirected to login: PASS.
-- Admissions demo login showed the restricted page; direct campaign, audit and launch requests returned 403: PASS.
-- Production campaign creation through launch, production workspace isolation, blocked-third-party-cookie mode and incognito: NOT TESTED in this run.
-- No production test campaign, database reset or other production data modification was performed.
+- Frontend, backend `/health` and `/docs` returned HTTP 200. One earlier health request returned 502 before a subsequent 200; its cause was not verified.
+- A synthetic workspace registered and completed campaign creation, strategy generation, budget allocation, plan approval, creative generation and simulated launch. Reload retained the launch and the dashboard showed one launched campaign.
+- Prohibited admission text and missing consent each blocked approval with 422. Regeneration invalidated an approved ad. Unapproved launch returned 422, and a different-key duplicate returned 409.
+- Sixteen audit records included actor, timestamp and action. A second synthetic workspace had no campaigns and received 404 for the first workspace's campaign and audit.
+- Marketing demo login and logout, Admissions restriction and direct API 403s, synthetic logout, `/auth/me` 401, protected-route redirect and synthetic login again passed.
+- The event created for 17:00 America/New_York was returned as 22:00 on the previously deployed backend. After the correction was pushed, the live API returned 17:00 and the Launch Center displayed 17:00 America/New_York.
+- After that check, synthetic logout redirected to login, `/auth/me` returned 401 and the temporary browser session-storage credentials were removed.
+- Incognito, blocked-third-party-cookie mode, every route and every possible browser-back/session-expiry case were not fully tested. Synthetic production accounts and a campaign were created for this authorized test; no real communications or paid services were triggered.
 
 ## Deployment and security
 
-- GitHub branch `main` and its remote were at `3bae49608027178cd7a6dc50ade453c6f363cae7` before the local changes. GitHub's combined status for that commit showed Vercel success. A Vercel deployment ID and the active Render deployment ID, logs, database revision and settings were not independently available.
-- The new migration and corrections are local only. Do not equate public HTTP 200 with deployment of these changes.
-- The tracked-file/history check found no assignment PDFs; the local assignment directory remains ignored. A local scan of reachable blobs found no matches for selected common credential patterns. This is not a guarantee that every possible secret or confidential item was detected. Historical `.env` revisions contained only frontend-prefixed configuration keys; values were not printed.
-- Demo credentials are publicly documented and seeded in production. Do not use the installation for real private data without changing that policy and hardening the service.
+- GitHub `main` contains the verified migration and earlier corrections through `98af19f`; the user reported Render live at that commit and migration `0003` completed. Render deployment ID and logs were not independently accessible.
+- Time-zone correction `db7696e` was pushed after its local tests; GitHub reported Vercel success, and the corrected behavior was observed in the live backend and frontend. This behavior does not independently identify the active Render commit.
+- The user confirmed the production revision was `20261229_0002` before deployment and that a recovery option was available. Its details were not independently inspected.
+- The tracked-file/history check found no assignment PDFs; the local assignment directory remains ignored. A local scan of reachable blobs found no matches for selected common credential patterns; this is not a guarantee that every possible secret was detected.
+- Public demo credentials are seeded in production. Do not use the installation for real private data without changing that policy and hardening the service.
 - Logout removes the browser cookie but does not revoke a previously copied JWT before expiry. Cross-site cookies can be blocked by browser privacy settings; no verified same-origin proxy exists. Authentication throttling is process-local.
-- The existing Vercel rewrite contains a placeholder. The observed deployment used direct backend requests; the placeholder is not a verified proxy.
-- No paid resources were created during this verification. The user confirmed that a production recovery option covers deployment, but its details were not independently inspected. Hosting settings and production environment variable values were not inspected.
+- The Vercel rewrite contains an unused placeholder; observed requests went directly to the backend. No paid resources were created during verification. Hosting settings and production environment variable values were not independently inspected.
 
 ## Required next actions
 
-1. Verify the current production revision without modifying production data. The user confirmed that recovery is available and chose to wait for the revision before pushing. PostgreSQL migration and integration tests passed on an isolated test branch; production recovery details and revision have not been independently verified.
-2. Review the local commit and any subsequent changes, rerun affected checks, and push only approved files. Do not include local assignment files or secrets.
-3. Monitor the resulting Render and Vercel deployments, inspect migration logs and deployment revisions, then repeat health, authentication and the complete synthetic production workflow.
-4. Decide whether deterministic phrase matching with human review meets the intended use; it cannot guarantee detection of every prohibited paraphrase.
-5. The user must verify evaluator access and submit the repository and live links themselves.
+1. Confirm the latest Render deployment's commit, migration and startup logs; verify Vercel deployment and health after the final documentation push.
+2. Resolve or explicitly accept the incomplete deterministic claim matching and use human review; it cannot guarantee detection of every prohibited paraphrase. Verify any required browser and persistence scenarios not tested above.
+3. Verify evaluator access, then submit the GitHub repository and deployed prototype links as required by the assignment. The user must submit them; no submission was made automatically.
