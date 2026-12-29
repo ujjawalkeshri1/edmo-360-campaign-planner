@@ -11,6 +11,16 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  workspace?: WorkspaceInfo;
+  membership_role?: Role;
+}
+export interface WorkspaceInfo {
+  id: string;
+  institution_name: string;
+  workspace_name: string;
+  slug: string;
+  role?: Role;
+  is_owner: boolean;
 }
 export interface Brief {
   event_type: string;
@@ -50,6 +60,7 @@ export interface Asset {
 }
 export interface Campaign extends Brief {
   id: string;
+  institution_name?: string;
   status: CampaignStatus;
   revision?: number;
   updated_at: string;
@@ -65,6 +76,7 @@ export interface AuditEvent {
   role: Role;
   action: string;
   campaign_id: string;
+  workspace_id?: string;
   campaign: string;
   asset: string | null;
   details: string;

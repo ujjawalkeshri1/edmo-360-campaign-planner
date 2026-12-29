@@ -24,8 +24,35 @@ def upgrade():
     )
     op.create_index("ix_users_email", "users", ["email"], unique=True)
     op.create_table(
+        "workspaces",
+        sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("institution_name", sa.String(200), nullable=False),
+        sa.Column("workspace_name", sa.String(200), nullable=False),
+        sa.Column("slug", sa.String(200), nullable=False),
+        sa.Column("created_by", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("slug", name="uq_workspace_slug"),
+    )
+    op.create_index("ix_workspaces_slug", "workspaces", ["slug"], unique=True)
+    op.create_index("ix_workspaces_created_by", "workspaces", ["created_by"])
+    op.create_table(
+        "workspace_memberships",
+        sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("workspace_id", sa.String(36), sa.ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("user_id", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("role", sa.String(20), nullable=False),
+        sa.Column("is_owner", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("workspace_id", "user_id", name="uq_workspace_membership"),
+    )
+    op.create_index("ix_workspace_memberships_workspace_id", "workspace_memberships", ["workspace_id"])
+    op.create_index("ix_workspace_memberships_user_id", "workspace_memberships", ["user_id"])
+    op.create_table(
         "campaigns",
         sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("workspace_id", sa.String(36), sa.ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
         sa.Column("created_by", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("institution", sa.String(200), nullable=False),
         sa.Column("event_type", sa.String(80), nullable=False),
@@ -44,6 +71,7 @@ def upgrade():
         sa.Column("revision", sa.Integer(), nullable=False),
     )
     op.create_index("ix_campaigns_created_by", "campaigns", ["created_by"])
+    op.create_index("ix_campaigns_workspace_id", "campaigns", ["workspace_id"])
     op.create_index("ix_campaigns_status", "campaigns", ["status"])
     op.create_table(
         "campaign_recommendations",
@@ -80,6 +108,7 @@ def upgrade():
     op.create_table(
         "audit_logs",
         sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("workspace_id", sa.String(36), sa.ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
         sa.Column("campaign_id", sa.String(36), sa.ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False),
         sa.Column("asset_id", sa.String(36), sa.ForeignKey("assets.id")),
         sa.Column("actor_id", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
@@ -91,9 +120,11 @@ def upgrade():
     )
     op.create_index("ix_audit_logs_campaign_id", "audit_logs", ["campaign_id"])
     op.create_index("ix_audit_logs_action", "audit_logs", ["action"])
+    op.create_index("ix_audit_logs_workspace_id", "audit_logs", ["workspace_id"])
     op.create_table(
         "launch_records",
         sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("workspace_id", sa.String(36), sa.ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
         sa.Column("campaign_id", sa.String(36), sa.ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False),
         sa.Column("launched_by", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("launched_at", sa.DateTime(timezone=True), nullable=False),

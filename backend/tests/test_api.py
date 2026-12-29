@@ -257,3 +257,95 @@ def test_brief_edit_invalidates_downstream_plan(marketing, campaign):
 def test_offline_template_generation_without_api_key(marketing, campaign):
     c = plan_and_generate(marketing, campaign)
     assert c["assets"]
+
+
+def test_workspace_registration(client):
+    r = client.post("/api/v1/auth/register", json={
+        "institution_name": "Example University",
+        "workspace_name": "Example Marketing",
+        "full_name": "Taylor Example",
+        "email": "owner@example.edu",
+        "password": "StrongPass123",
+        "confirm_password": "StrongPass123",
+    })
+    assert r.status_code == 201
+    assert r.json()["workspace"]["institution_name"] == "Example University"
+    assert r.json()["membership_role"] == "MARKETING"
+
+
+def test_duplicate_registration_rejected(client):
+    payload = {
+        "institution_name": "Example University",
+        "workspace_name": "Example Marketing",
+        "full_name": "Taylor Example",
+        "email": "owner@example.edu",
+        "password": "StrongPass123",
+        "confirm_password": "StrongPass123",
+    }
+    assert client.post("/api/v1/auth/register", json=payload).status_code == 201
+    assert client.post("/api/v1/auth/register", json=payload).status_code == 409
+
+
+def test_weak_password_registration_rejected(client):
+    r = client.post("/api/v1/auth/register", json={
+        "institution_name": "Example University",
+        "workspace_name": "Example Marketing",
+        "full_name": "Taylor Example",
+        "email": "owner@example.edu",
+        "password": "weak",
+        "confirm_password": "weak",
+    })
+    assert r.status_code == 422
+
+
+def test_password_confirmation_rejected(client):
+    r = client.post("/api/v1/auth/register", json={
+        "institution_name": "Example University",
+        "workspace_name": "Example Marketing",
+        "full_name": "Taylor Example",
+        "email": "owner@example.edu",
+        "password": "StrongPass123",
+        "confirm_password": "Different123",
+    })
+    assert r.status_code == 422
+
+
+def test_new_workspace_starts_empty(client):
+    r = client.post("/api/v1/auth/register", json={
+        "institution_name": "Example University",
+        "workspace_name": "Example Marketing",
+        "full_name": "Taylor Example",
+        "email": "owner@example.edu",
+        "password": "StrongPass123",
+        "confirm_password": "StrongPass123",
+    })
+    assert r.status_code == 201
+    assert client.get("/api/v1/campaigns").json() == []
+
+
+def test_cross_workspace_campaign_isolation(client):
+    first = client.post("/api/v1/auth/register", json={
+        "institution_name": "Alpha University",
+        "workspace_name": "Alpha Marketing",
+        "full_name": "Alpha Owner",
+        "email": "alpha-owner@example.edu",
+        "password": "StrongPass123",
+        "confirm_password": "StrongPass123",
+    })
+    assert first.status_code == 201
+    campaign = client.post("/api/v1/campaigns", json=brief())
+    assert campaign.status_code == 201
+    campaign_id = campaign.json()["id"]
+
+    second = client.post("/api/v1/auth/register", json={
+        "institution_name": "Beta University",
+        "workspace_name": "Beta Marketing",
+        "full_name": "Beta Owner",
+        "email": "beta-owner@example.edu",
+        "password": "StrongPass123",
+        "confirm_password": "StrongPass123",
+    })
+    assert second.status_code == 201
+    assert client.get("/api/v1/campaigns").json() == []
+    assert client.get(f"/api/v1/campaigns/{campaign_id}").status_code == 404
+    assert client.patch(f"/api/v1/campaigns/{campaign_id}", json=brief()).status_code == 404

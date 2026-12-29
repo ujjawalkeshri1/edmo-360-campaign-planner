@@ -49,6 +49,7 @@ const nav = [
   { to: "/approvals" as const, label: "Approval Center", icon: ShieldCheck },
   { to: "/launch" as const, label: "Launch Center", icon: Rocket },
   { to: "/audit" as const, label: "Audit History", icon: History },
+  { to: "/workspace-settings" as const, label: "Workspace Settings", icon: Building2 },
 ];
 export function Brand() {
   return (
@@ -69,10 +70,11 @@ export function Brand() {
 export function AppShell({ children }: { children: ReactNode }) {
   const path = useLocation().pathname;
   const { user, campaigns, audit, act } = useWorkspace();
+  const institutionName = user?.workspace?.institution_name ?? "Connected University";
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [panel, setPanel] = useState<"help" | "notifications" | "profile" | null>(null);
-  if (path === "/login") return <>{children}</>;
+  if (path === "/login" || path === "/create-workspace") return <>{children}</>;
   if (!user) return <LoginView />;
   if (user.role !== "MARKETING") return <AccessDeniedView />;
   const awaiting = campaigns.filter((c) => c.status === "ASSETS_DRAFTED").length;
@@ -98,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <GraduationCap size={19} />
           </span>
           <span>
-            <strong>Connected University</strong>
+            <strong>{institutionName}</strong>
             <small>Marketing workspace</small>
           </span>
           <ChevronDown size={14} />
@@ -189,7 +191,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="topbar-right">
             <span className="topbar-institution">
               <Building2 size={15} />
-              Connected University
+              {institutionName}
             </span>
             <span className="topbar-separator" />
             <Link
@@ -261,7 +263,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {panel === "help"
                 ? "Everything you need to move from idea to launch."
                 : panel === "profile"
-                  ? "Connected University · Marketing team"
+                  ? `${institutionName} · Marketing team`
                   : "Recent updates from your campaign workspace."}
             </DialogDescription>
           </DialogHeader>
@@ -294,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h3>{user.name}</h3>
               <p>{user.email}</p>
               <span className="status-badge status-plan_approved">Marketing</span>
-              <p className="muted">Institution: Connected University</p>
+              <p className="muted">Institution: {institutionName}</p>
             </div>
           ) : (
             <div className="notification-list">

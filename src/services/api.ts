@@ -7,6 +7,7 @@ import type {
   Recommendation,
   User,
   Workspace,
+  WorkspaceInfo,
 } from "@/types/campaign";
 export const isMockMode =
   import.meta.env["VITE_USE_MOCK_API"] === "true" ||
@@ -68,8 +69,20 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
 export const api = {
   login: (email: string, password: string) =>
     request<User>("/auth/login", "POST", { email, password }),
+  register: (payload: {
+    institution_name: string;
+    workspace_name: string;
+    full_name: string;
+    email: string;
+    password: string;
+    confirm_password: string;
+  }) => request<User>("/auth/register", "POST", payload),
   logout: () => request<null>("/auth/logout", "POST"),
   me: () => request<User | null>("/auth/me"),
+  workspaces: () => request<WorkspaceInfo[]>("/workspaces"),
+  currentWorkspace: () => request<WorkspaceInfo>("/workspaces/current"),
+  updateWorkspace: (payload: { institution_name?: string; workspace_name?: string }) =>
+    request<WorkspaceInfo>("/workspaces/current", "PATCH", payload),
   campaigns: () => request<Campaign[]>("/campaigns"),
   campaign: (id: string) => request<Campaign>(`/campaigns/${id}`),
   create: (brief: Brief) => request<Campaign>("/campaigns", "POST", brief),

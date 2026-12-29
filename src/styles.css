@@ -3765,3 +3765,85 @@ body {
   position: relative;
   contain: inline-size;
 }
+.register-form {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.register-form form {
+  display: grid;
+  gap: 10px;
+}
+.register-form .login-submit {
+  margin-top: 8px;
+}
+.text-link {
+  text-align: center;
+  color: var(--primary);
+  font-size: 13px;
+}
+.settings-card,
+.welcome-onboarding {
+  background: white;
+  border: 1px solid #e8e4f2;
+  border-radius: 16px;
+  padding: 24px;
+  max-width: 760px;
+}
+.settings-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.welcome-onboarding {
+  text-align: center;
+  margin: 48px auto;
+  padding: 48px 24px;
+}
+.welcome-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: inline-grid;
+  place-items: center;
+  background: #f1ecff;
+  color: #6d42b8;
+  margin-bottom: 16px;
+}
+.welcome-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+.button-primary,
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.button-primary {
+  background: #6d42b8;
+  color: white;
+}
+.button-secondary {
+  border: 1px solid #ddd5ec;
+  color: #3e3650;
+}
+@media (max-width: 700px) {
+  .form-grid,
+  .welcome-actions {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+}

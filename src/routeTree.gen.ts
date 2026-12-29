@@ -14,9 +14,12 @@ import { Route as AccessDeniedRouteImport } from './routes/access-denied'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as AssistantRouteImport } from './routes/assistant'
 import { Route as AuditRouteImport } from './routes/audit'
+import { Route as CreateWorkspaceRouteImport } from './routes/create-workspace'
 import { Route as CreativeStudioRouteImport } from './routes/creative-studio'
 import { Route as LaunchRouteImport } from './routes/launch'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as WorkspaceSettingsRouteImport } from './routes/workspace-settings'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsIdRouteImport } from './routes/campaigns.$id'
 import { Route as CampaignsNewRouteImport } from './routes/campaigns.new'
@@ -46,6 +49,11 @@ const AuditRoute = AuditRouteImport.update({
   path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreateWorkspaceRoute = CreateWorkspaceRouteImport.update({
+  id: '/create-workspace',
+  path: '/create-workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CreativeStudioRoute = CreativeStudioRouteImport.update({
   id: '/creative-studio',
   path: '/creative-studio',
@@ -59,6 +67,16 @@ const LaunchRoute = LaunchRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspaceSettingsRoute = WorkspaceSettingsRouteImport.update({
+  id: '/workspace-settings',
+  path: '/workspace-settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CampaignsIndexRoute = CampaignsIndexRouteImport.update({
@@ -83,9 +101,12 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof ApprovalsRoute
   '/assistant': typeof AssistantRoute
   '/audit': typeof AuditRoute
+  '/create-workspace': typeof CreateWorkspaceRoute
   '/creative-studio': typeof CreativeStudioRoute
   '/launch': typeof LaunchRoute
   '/login': typeof LoginRoute
+  '/welcome': typeof WelcomeRoute
+  '/workspace-settings': typeof WorkspaceSettingsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/campaigns/new': typeof CampaignsNewRoute
   '/campaigns/': typeof CampaignsIndexRoute
@@ -96,9 +117,12 @@ export interface FileRoutesByTo {
   '/approvals': typeof ApprovalsRoute
   '/assistant': typeof AssistantRoute
   '/audit': typeof AuditRoute
+  '/create-workspace': typeof CreateWorkspaceRoute
   '/creative-studio': typeof CreativeStudioRoute
   '/launch': typeof LaunchRoute
   '/login': typeof LoginRoute
+  '/welcome': typeof WelcomeRoute
+  '/workspace-settings': typeof WorkspaceSettingsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/campaigns/new': typeof CampaignsNewRoute
   '/campaigns': typeof CampaignsIndexRoute
@@ -110,9 +134,12 @@ export interface FileRoutesById {
   '/approvals': typeof ApprovalsRoute
   '/assistant': typeof AssistantRoute
   '/audit': typeof AuditRoute
+  '/create-workspace': typeof CreateWorkspaceRoute
   '/creative-studio': typeof CreativeStudioRoute
   '/launch': typeof LaunchRoute
   '/login': typeof LoginRoute
+  '/welcome': typeof WelcomeRoute
+  '/workspace-settings': typeof WorkspaceSettingsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/campaigns/new': typeof CampaignsNewRoute
   '/campaigns/': typeof CampaignsIndexRoute
@@ -125,9 +152,12 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/assistant'
     | '/audit'
+    | '/create-workspace'
     | '/creative-studio'
     | '/launch'
     | '/login'
+    | '/welcome'
+    | '/workspace-settings'
     | '/campaigns/$id'
     | '/campaigns/new'
     | '/campaigns/'
@@ -138,9 +168,12 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/assistant'
     | '/audit'
+    | '/create-workspace'
     | '/creative-studio'
     | '/launch'
     | '/login'
+    | '/welcome'
+    | '/workspace-settings'
     | '/campaigns/$id'
     | '/campaigns/new'
     | '/campaigns'
@@ -151,9 +184,12 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/assistant'
     | '/audit'
+    | '/create-workspace'
     | '/creative-studio'
     | '/launch'
     | '/login'
+    | '/welcome'
+    | '/workspace-settings'
     | '/campaigns/$id'
     | '/campaigns/new'
     | '/campaigns/'
@@ -165,9 +201,12 @@ export interface RootRouteChildren {
   ApprovalsRoute: typeof ApprovalsRoute
   AssistantRoute: typeof AssistantRoute
   AuditRoute: typeof AuditRoute
+  CreateWorkspaceRoute: typeof CreateWorkspaceRoute
   CreativeStudioRoute: typeof CreativeStudioRoute
   LaunchRoute: typeof LaunchRoute
   LoginRoute: typeof LoginRoute
+  WelcomeRoute: typeof WelcomeRoute
+  WorkspaceSettingsRoute: typeof WorkspaceSettingsRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
   CampaignsNewRoute: typeof CampaignsNewRoute
   CampaignsIndexRoute: typeof CampaignsIndexRoute
@@ -210,6 +249,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/create-workspace': {
+      id: '/create-workspace'
+      path: '/create-workspace'
+      fullPath: '/create-workspace'
+      preLoaderRoute: typeof CreateWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/creative-studio': {
       id: '/creative-studio'
       path: '/creative-studio'
@@ -229,6 +275,20 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspace-settings': {
+      id: '/workspace-settings'
+      path: '/workspace-settings'
+      fullPath: '/workspace-settings'
+      preLoaderRoute: typeof WorkspaceSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/campaigns/': {
@@ -261,9 +321,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalsRoute: ApprovalsRoute,
   AssistantRoute: AssistantRoute,
   AuditRoute: AuditRoute,
+  CreateWorkspaceRoute: CreateWorkspaceRoute,
   CreativeStudioRoute: CreativeStudioRoute,
   LaunchRoute: LaunchRoute,
   LoginRoute: LoginRoute,
+  WelcomeRoute: WelcomeRoute,
+  WorkspaceSettingsRoute: WorkspaceSettingsRoute,
   CampaignsIdRoute: CampaignsIdRoute,
   CampaignsNewRoute: CampaignsNewRoute,
   CampaignsIndexRoute: CampaignsIndexRoute,

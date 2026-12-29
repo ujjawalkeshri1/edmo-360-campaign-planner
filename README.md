@@ -16,6 +16,12 @@ npm run dev
 npm test
 ```
 
+For a reproducible Windows setup, use `scripts/setup.ps1`, `scripts/start-dev.ps1`, and `scripts/test-all.ps1`.
+
+## Workspace and multi-tenancy
+
+The application includes isolated workspaces, secure registration and workspace settings. Creating a workspace creates a Marketing owner account, an institution/workspace pair and an owner membership. Existing Marketing and Admissions accounts belong to the default Connected University workspace. Workspace membership is verified server-side for every protected campaign operation.
+
 The Lovable preview runs on port 8080. Standard local Vite port follows your configuration. Exact types and endpoints: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
 
 ## Environment and demo mode
@@ -103,7 +109,7 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 ## Known limitations
 
 - The optional LLM provider adapter is not implemented; template generation works fully offline.
-- No PDF assignment file was present in the repository, so the independent verification used the supplied assignment prompt and existing contract.
+- The original assignment PDF and HR/job PDF are stored locally under `assignment/` and are excluded from Git.
 - Public Vercel/Render deployment requires hosting credentials and must replace the placeholder rewrite destination.
 - Browser automation evidence was captured locally; no public deployed URL was verified.
 - Registration forms are previews and do not collect real student data.

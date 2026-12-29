@@ -1,5 +1,6 @@
 import os
 import uuid
+import time as clock
 from datetime import date, datetime, time, timezone
 from decimal import Decimal, ROUND_FLOOR
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,12 +11,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
-from .models import Asset, AuditLog, Campaign, CampaignRecommendation, LaunchRecord, Role, User, utcnow
+from .models import Asset, AuditLog, Campaign, CampaignRecommendation, LaunchRecord, Role, User, Workspace, WorkspaceMembership, uid, utcnow
 from .security import create_token, current_user, hash_password, require_marketing, verify_password
 from .compliance import ComplianceService, compliance_checks
 from .generators import get_generator
 
 app = FastAPI(title="EDMO 360 Campaign Planner API", version="1.0.0")
+auth_attempts: dict[str, list[float]] = {}
 cors_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
@@ -30,6 +32,15 @@ COSTS = {"Meta Ads": 20, "LinkedIn Ads": 50, "Google Search": 30, "Retargeting":
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class RegisterRequest(BaseModel):
+    institution_name: str = Field(min_length=2, max_length=200)
+    workspace_name: str = Field(min_length=2, max_length=200)
+    full_name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=10, max_length=128)
+    confirm_password: str = Field(min_length=10, max_length=128)
 
 
 class BriefRequest(BaseModel):
@@ -93,18 +104,49 @@ def startup():
 
 
 def seed_users(db: Session):
+    default_workspace = db.query(Workspace).filter_by(slug="connected-university").first()
+    if not default_workspace:
+        marketing_for_owner = db.query(User).filter_by(email="marketing@example.edu").first()
+        default_workspace = Workspace(
+            institution_name="Connected University",
+            workspace_name="Connected University",
+            slug="connected-university",
+            created_by=marketing_for_owner.id if marketing_for_owner else uid(),
+        )
+        db.add(default_workspace)
+        db.flush()
     demo = [
         ("marketing@example.edu", "MarketingDemo123!", "Alex Morgan", Role.MARKETING.value),
         ("admissions@example.edu", "AdmissionsDemo123!", "Jamie Taylor", Role.ADMISSIONS.value),
     ]
     for email, password, name, role in demo:
-        if not db.query(User).filter_by(email=email).first():
-            db.add(User(email=email, password_hash=hash_password(password), display_name=name, role=role))
+        user = db.query(User).filter_by(email=email).first()
+        if not user:
+            user = User(email=email, password_hash=hash_password(password), display_name=name, role=role)
+            db.add(user)
+            db.flush()
+        if not db.query(WorkspaceMembership).filter_by(workspace_id=default_workspace.id, user_id=user.id).first():
+            db.add(WorkspaceMembership(
+                workspace_id=default_workspace.id,
+                user_id=user.id,
+                role=role,
+                is_owner=email == "marketing@example.edu",
+            ))
+    if default_workspace.created_by not in {u.id for u in db.query(User).all()}:
+        default_workspace.created_by = db.query(User).filter_by(email="marketing@example.edu").first().id
     db.commit()
 
 
 @app.middleware("http")
 async def csrf_origin_middleware(request: Request, call_next):
+    if os.getenv("TESTING") != "true" and request.url.path in {"/api/v1/auth/login", "/api/v1/auth/register"} and request.method == "POST":
+        client_ip = request.client.host if request.client else "unknown"
+        now = clock.time()
+        attempts = [timestamp for timestamp in auth_attempts.get(client_ip, []) if now - timestamp < 60]
+        if len(attempts) >= 20:
+            raise HTTPException(429, "Too many authentication attempts. Please try again later.")
+        attempts.append(now)
+        auth_attempts[client_ip] = attempts
     if request.method in {"POST", "PATCH", "PUT", "DELETE"} and request.url.path != "/health":
         origin = request.headers.get("origin")
         referer = request.headers.get("referer")
@@ -121,7 +163,7 @@ async def csrf_origin_middleware(request: Request, call_next):
 
 
 def audit(db: Session, campaign: Campaign, user: User, action: str, details: str, asset_id: str | None = None):
-    db.add(AuditLog(campaign_id=campaign.id, asset_id=asset_id, actor_id=user.id,
+    db.add(AuditLog(workspace_id=campaign.workspace_id, campaign_id=campaign.id, asset_id=asset_id, actor_id=user.id,
                     actor_email=user.email, actor_role=user.role, action=action, details=details))
 
 
@@ -155,6 +197,7 @@ def campaign_json(c: Campaign):
         date_value = local_dt.date().isoformat()
         time_value = local_dt.time().strftime("%H:%M")
     return {"id": c.id, "event_type": c.event_type, "program": c.program,
+            "institution_name": c.institution,
             "event_title": c.title, "event_date": date_value, "event_time": time_value,
             "time_zone": c.timezone, "target_audience": c.audience,
             "registration_goal": c.registration_goal, "budget": float(c.paid_budget),
@@ -169,7 +212,7 @@ def audit_json(a: AuditLog):
     campaign = a.campaign_id
     return {"id": a.id, "timestamp": a.created_at.isoformat(), "user": a.actor_email,
             "role": a.actor_role, "action": a.action, "campaign_id": campaign,
-            "campaign": "", "asset": a.asset_id, "details": a.details}
+            "workspace_id": a.workspace_id, "campaign": "", "asset": a.asset_id, "details": a.details}
 
 
 def parse_brief(req: BriefRequest):
@@ -202,15 +245,52 @@ def login(req: LoginRequest, response: Response, db: Session = Depends(get_db)):
     user = db.query(User).filter_by(email=req.email.lower()).first()
     if not user or not verify_password(req.password, user.password_hash):
         raise HTTPException(401, "The email or password is incorrect")
-    token = create_token(user)
+    membership = db.query(WorkspaceMembership).filter_by(user_id=user.id).order_by(
+        WorkspaceMembership.created_at.asc()
+    ).first()
+    if not membership:
+        raise HTTPException(403, "No workspace membership")
+    token = create_token(user, membership.workspace_id)
     response.set_cookie("session", token, httponly=True, secure=COOKIE_SECURE,
                         samesite=COOKIE_SAMESITE, max_age=60 * int(os.getenv("JWT_EXPIRE_MINUTES", "480")), path="/")
-    return user_json(user)
+    workspace = db.get(Workspace, membership.workspace_id)
+    return {
+        **user_json(user),
+        "workspace": {
+            "id": workspace.id,
+            "institution_name": workspace.institution_name,
+            "workspace_name": workspace.workspace_name,
+            "slug": workspace.slug,
+            "is_owner": membership.is_owner,
+        },
+        "membership_role": membership.role,
+    }
 
 
 @app.get("/api/v1/auth/me")
-def me(user: User = Depends(current_user)):
-    return user_json(user)
+def me(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    membership = db.query(WorkspaceMembership).filter_by(user_id=user.id).first()
+    if not membership:
+        raise HTTPException(403, "No workspace membership")
+    workspace_id = getattr(user, "_active_workspace_id", None) or membership.workspace_id
+    membership = db.query(WorkspaceMembership).filter_by(
+        user_id=user.id,
+        workspace_id=workspace_id,
+    ).first()
+    if not membership:
+        raise HTTPException(403, "Workspace membership required")
+    workspace = db.get(Workspace, membership.workspace_id)
+    return {
+        **user_json(user),
+        "workspace": {
+            "id": workspace.id,
+            "institution_name": workspace.institution_name,
+            "workspace_name": workspace.workspace_name,
+            "slug": workspace.slug,
+            "is_owner": membership.is_owner,
+        },
+        "membership_role": membership.role,
+    }
 
 
 @app.post("/api/v1/auth/logout")
@@ -219,16 +299,146 @@ def logout(response: Response):
     return None
 
 
+@app.post("/api/v1/auth/register", status_code=201)
+def register(req: RegisterRequest, response: Response, db: Session = Depends(get_db)):
+    email = req.email.strip().lower()
+    password = req.password
+    if req.confirm_password != password:
+        raise HTTPException(422, "Passwords do not match")
+    if len(password) < 10 or not any(c.isupper() for c in password) or not any(c.islower() for c in password) or not any(c.isdigit() for c in password):
+        raise HTTPException(422, "Password must contain uppercase, lowercase and a number")
+    if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+        raise HTTPException(422, "Enter a valid email address")
+    if db.query(User).filter_by(email=email).first():
+        raise HTTPException(409, "An account with this email already exists")
+    slug_base = "".join(c.lower() if c.isalnum() else "-" for c in req.workspace_name).strip("-")
+    slug_base = "-".join(filter(None, slug_base.split("-")))[:180] or "workspace"
+    slug = slug_base
+    suffix = 2
+    while db.query(Workspace).filter_by(slug=slug).first():
+        slug = f"{slug_base}-{suffix}"
+        suffix += 1
+    try:
+        user = User(email=email, password_hash=hash_password(password),
+                    display_name=req.full_name.strip(), role=Role.MARKETING.value)
+        db.add(user)
+        db.flush()
+        workspace = Workspace(
+            institution_name=req.institution_name.strip(),
+            workspace_name=req.workspace_name.strip(),
+            slug=slug,
+            created_by=user.id,
+        )
+        db.add(workspace)
+        db.flush()
+        membership = WorkspaceMembership(
+            workspace_id=workspace.id,
+            user_id=user.id,
+            role="MARKETING",
+            is_owner=True,
+        )
+        db.add(membership)
+        db.commit()
+        db.refresh(user)
+        db.refresh(workspace)
+    except Exception:
+        db.rollback()
+        raise
+    token = create_token(user, workspace.id)
+    response.set_cookie("session", token, httponly=True, secure=COOKIE_SECURE,
+                        samesite=COOKIE_SAMESITE, max_age=60 * int(os.getenv("JWT_EXPIRE_MINUTES", "480")), path="/")
+    return {
+        **user_json(user),
+        "workspace": {
+            "id": workspace.id,
+            "institution_name": workspace.institution_name,
+            "workspace_name": workspace.workspace_name,
+            "slug": workspace.slug,
+            "is_owner": True,
+        },
+        "membership_role": "MARKETING",
+    }
+
+
+def workspace_json(workspace: Workspace, membership: WorkspaceMembership):
+    return {
+        "id": workspace.id,
+        "institution_name": workspace.institution_name,
+        "workspace_name": workspace.workspace_name,
+        "slug": workspace.slug,
+        "role": membership.role,
+        "is_owner": membership.is_owner,
+    }
+
+
+@app.get("/api/v1/workspaces")
+def list_workspaces(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    memberships = db.query(WorkspaceMembership).filter_by(user_id=user.id).all()
+    return [
+        workspace_json(db.get(Workspace, membership.workspace_id), membership)
+        for membership in memberships
+    ]
+
+
+@app.get("/api/v1/workspaces/current")
+def current_workspace(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    membership = db.query(WorkspaceMembership).filter_by(user_id=user.id).first()
+    workspace_id = getattr(user, "_active_workspace_id", None)
+    if workspace_id:
+        membership = db.query(WorkspaceMembership).filter_by(user_id=user.id, workspace_id=workspace_id).first()
+    if not membership:
+        raise HTTPException(403, "Workspace membership required")
+    return workspace_json(db.get(Workspace, membership.workspace_id), membership)
+
+
+class WorkspaceUpdateRequest(BaseModel):
+    institution_name: str | None = Field(default=None, min_length=2, max_length=200)
+    workspace_name: str | None = Field(default=None, min_length=2, max_length=200)
+
+
+@app.patch("/api/v1/workspaces/current")
+def update_workspace(req: WorkspaceUpdateRequest, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    membership = db.query(WorkspaceMembership).filter_by(user_id=user.id).first()
+    workspace_id = getattr(user, "_active_workspace_id", None)
+    if workspace_id:
+        membership = db.query(WorkspaceMembership).filter_by(user_id=user.id, workspace_id=workspace_id).first()
+    if not membership or not membership.is_owner:
+        raise HTTPException(403, "Only the workspace owner can update workspace settings")
+    workspace = db.get(Workspace, membership.workspace_id)
+    if req.institution_name is not None:
+        workspace.institution_name = req.institution_name.strip()
+    if req.workspace_name is not None:
+        workspace.workspace_name = req.workspace_name.strip()
+        slug_base = "".join(c.lower() if c.isalnum() else "-" for c in workspace.workspace_name).strip("-")
+        slug_base = "-".join(filter(None, slug_base.split("-")))[:180] or "workspace"
+        candidate = slug_base
+        suffix = 2
+        while db.query(Workspace).filter(
+            Workspace.slug == candidate,
+            Workspace.id != workspace.id,
+        ).first():
+            candidate = f"{slug_base}-{suffix}"
+            suffix += 1
+        workspace.slug = candidate
+    workspace.updated_at = utcnow()
+    db.commit()
+    db.refresh(workspace)
+    return workspace_json(workspace, membership)
+
+
 @app.get("/api/v1/campaigns")
 def campaigns(db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    rows = db.query(Campaign).order_by(Campaign.created_at.desc()).all()
+    workspace_id = getattr(user, "_active_workspace_id", None)
+    rows = db.query(Campaign).filter(Campaign.workspace_id == workspace_id).order_by(Campaign.created_at.desc()).all()
     return [campaign_json(c) for c in rows]
 
 
 @app.post("/api/v1/campaigns", status_code=201)
 def create_campaign(req: BriefRequest, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
     event_dt = parse_brief(req)
-    c = Campaign(created_by=user.id, institution="Connected University", event_type=req.event_type,
+    workspace_id = getattr(user, "_active_workspace_id", None)
+    workspace = db.get(Workspace, workspace_id)
+    c = Campaign(workspace_id=workspace_id, created_by=user.id, institution=workspace.institution_name if workspace else "Connected University", event_type=req.event_type,
                  program=req.program, title=req.event_title, event_datetime=event_dt,
                  timezone=req.time_zone, audience=req.target_audience,
                  registration_goal=req.registration_goal, paid_budget=Decimal(str(req.budget)))
@@ -242,7 +452,10 @@ def create_campaign(req: BriefRequest, db: Session = Depends(get_db), user: User
 
 @app.get("/api/v1/campaigns/{campaign_id}")
 def get_campaign(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(
+        Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None),
+    ).first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     return campaign_json(c)
@@ -250,7 +463,10 @@ def get_campaign(campaign_id: str, db: Session = Depends(get_db), user: User = D
 
 @app.patch("/api/v1/campaigns/{campaign_id}")
 def update_campaign(campaign_id: str, req: BriefRequest, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(
+        Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None),
+    ).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -294,7 +510,8 @@ def update_campaign(campaign_id: str, req: BriefRequest, db: Session = Depends(g
 
 @app.post("/api/v1/campaigns/{campaign_id}/recommendations/generate")
 def generate_recommendations(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -336,7 +553,8 @@ def generate_recommendations(campaign_id: str, db: Session = Depends(get_db), us
 @app.patch("/api/v1/campaigns/{campaign_id}/recommendations")
 def update_recommendations(campaign_id: str, req: RecommendationsRequest, db: Session = Depends(get_db),
                            user: User = Depends(require_marketing)):
-    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -380,7 +598,8 @@ def update_recommendations(campaign_id: str, req: RecommendationsRequest, db: Se
 @app.post("/api/v1/campaigns/{campaign_id}/approve-plan")
 def approve_plan(campaign_id: str, req: ConfirmationRequest | None = None,
                  db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -404,7 +623,8 @@ def approve_plan(campaign_id: str, req: ConfirmationRequest | None = None,
 
 @app.get("/api/v1/campaigns/{campaign_id}/assets")
 def get_assets(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     return [asset_json(a) for a in c.assets]
@@ -412,7 +632,8 @@ def get_assets(campaign_id: str, db: Session = Depends(get_db), user: User = Dep
 
 @app.post("/api/v1/campaigns/{campaign_id}/assets/generate")
 def generate_assets(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status not in {"PLAN_APPROVED", "ASSETS_DRAFTED"}:
@@ -442,8 +663,11 @@ def generate_assets(campaign_id: str, db: Session = Depends(get_db), user: User 
     return campaign_json(c)
 
 
-def get_asset(db: Session, asset_id: str):
-    a = db.get(Asset, asset_id)
+def get_asset(db: Session, asset_id: str, user: User):
+    a = db.query(Asset).join(Campaign, Campaign.id == Asset.campaign_id).filter(
+        Asset.id == asset_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None),
+    ).first()
     if not a:
         raise HTTPException(404, "Asset not found")
     return a
@@ -467,7 +691,7 @@ def invalidate_asset(db: Session, asset: Asset, campaign: Campaign, user: User, 
 @app.patch("/api/v1/assets/{asset_id}")
 def edit_asset(asset_id: str, req: AssetContentRequest, db: Session = Depends(get_db),
                user: User = Depends(require_marketing)):
-    a = get_asset(db, asset_id)
+    a = get_asset(db, asset_id, user)
     c = db.get(Campaign, a.campaign_id)
     if not isinstance(req.content, dict) or not req.content:
         raise HTTPException(422, "Asset content is required")
@@ -480,7 +704,7 @@ def edit_asset(asset_id: str, req: AssetContentRequest, db: Session = Depends(ge
 
 @app.post("/api/v1/assets/{asset_id}/regenerate")
 def regenerate_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    a = get_asset(db, asset_id)
+    a = get_asset(db, asset_id, user)
     c = db.get(Campaign, a.campaign_id)
     invalidate_asset(db, a, c, user, "ASSET_REGENERATED", "Asset regenerated; approval invalidated.")
     a.content = get_generator().regenerate_asset(c, a.asset_type, a.channel, a.version)
@@ -491,7 +715,7 @@ def regenerate_asset(asset_id: str, db: Session = Depends(get_db), user: User = 
 
 @app.post("/api/v1/assets/{asset_id}/validate")
 def validate_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    a = get_asset(db, asset_id)
+    a = get_asset(db, asset_id, user)
     return asset_json(a)
 
 
@@ -501,7 +725,12 @@ def approve_asset(asset_id: str, req: ConfirmationRequest | None = None,
     a = db.query(Asset).filter(Asset.id == asset_id).with_for_update().first()
     if not a:
         raise HTTPException(404, "Asset not found")
-    c = db.query(Campaign).filter(Campaign.id == a.campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(
+        Campaign.id == a.campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None),
+    ).with_for_update().first()
+    if not c:
+        raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
         raise HTTPException(409, "Launched campaigns cannot be edited")
     if not req or req.confirmed is not True:
@@ -552,7 +781,8 @@ def readiness_for(c: Campaign):
 
 @app.get("/api/v1/campaigns/{campaign_id}/readiness")
 def get_readiness(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     return readiness_for(c)
@@ -561,7 +791,8 @@ def get_readiness(campaign_id: str, db: Session = Depends(get_db), user: User = 
 @app.post("/api/v1/campaigns/{campaign_id}/launch")
 def launch_campaign(campaign_id: str, req: LaunchRequest | None = None,
                     db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if not req or req.confirmed is not True:
@@ -591,7 +822,7 @@ def launch_campaign(campaign_id: str, req: LaunchRequest | None = None,
     channels = [r.channel for r in selected]
     versions = {a.channel or a.asset_type: a.approved_version for a in c.assets if a.status == "APPROVED"}
     launched_at = utcnow()
-    record = LaunchRecord(campaign_id=c.id, launched_by=user.id, launched_at=launched_at,
+    record = LaunchRecord(workspace_id=c.workspace_id, campaign_id=c.id, launched_by=user.id, launched_at=launched_at,
                           channel_snapshot=channels, asset_version_snapshot=versions,
                           total_budget=total_budget, estimated_registrations=estimates,
                           idempotency_key=req.idempotency_key)
@@ -607,7 +838,9 @@ def launch_campaign(campaign_id: str, req: LaunchRequest | None = None,
 
 @app.get("/api/v1/audit")
 def get_audit(db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    rows = db.query(AuditLog).order_by(AuditLog.created_at.desc()).all()
+    rows = db.query(AuditLog).filter(
+        AuditLog.workspace_id == getattr(user, "_active_workspace_id", None)
+    ).order_by(AuditLog.created_at.desc()).all()
     result = []
     for a in rows:
         c = db.get(Campaign, a.campaign_id)
@@ -620,10 +853,14 @@ def get_audit(db: Session = Depends(get_db), user: User = Depends(require_market
 
 @app.get("/api/v1/campaigns/{campaign_id}/audit")
 def get_campaign_audit(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id,
+        Campaign.workspace_id == getattr(user, "_active_workspace_id", None)).first()
     if not c:
         raise HTTPException(404, "Campaign not found")
-    rows = db.query(AuditLog).filter_by(campaign_id=campaign_id).order_by(AuditLog.created_at.desc()).all()
+    rows = db.query(AuditLog).filter_by(
+        campaign_id=campaign_id,
+        workspace_id=getattr(user, "_active_workspace_id", None),
+    ).order_by(AuditLog.created_at.desc()).all()
     result = []
     for a in rows:
         item = audit_json(a)

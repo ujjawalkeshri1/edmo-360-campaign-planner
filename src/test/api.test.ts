@@ -72,6 +72,30 @@ describe("Real API errors and boundary", () => {
       message: "Headline exceeds 30 characters",
     });
   });
+  it("posts workspace registration through the real API", async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ id: "u1", name: "Owner", email: "owner@example.edu", role: "MARKETING" }),
+        {
+          status: 201,
+        },
+      ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const { api } = await liveApi();
+    await api.register({
+      institution_name: "Example University",
+      workspace_name: "Example Marketing",
+      full_name: "Owner Example",
+      email: "owner@example.edu",
+      password: "StrongPass123",
+      confirm_password: "StrongPass123",
+    });
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringContaining("/auth/register"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
   it("never falls back to demo data after a network error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     const { api, isMockMode } = await liveApi();

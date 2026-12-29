@@ -30,10 +30,11 @@ def verify_password(password: str, encoded: str) -> bool:
         return False
 
 
-def create_token(user: User) -> str:
+def create_token(user: User, workspace_id: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
-        {"sub": user.id, "email": user.email, "role": user.role, "iat": now, "exp": now + timedelta(minutes=JWT_EXPIRE_MINUTES)},
+        {"sub": user.id, "email": user.email, "role": user.role,
+         "workspace_id": workspace_id, "iat": now, "exp": now + timedelta(minutes=JWT_EXPIRE_MINUTES)},
         JWT_SECRET,
         algorithm="HS256",
     )
@@ -49,10 +50,18 @@ def current_user(db: Session = Depends(get_db), session: str | None = Cookie(def
     user = db.get(User, payload["sub"])
     if not user:
         raise HTTPException(401, "Authentication required")
+    user._active_workspace_id = payload.get("workspace_id")
     return user
 
 
-def require_marketing(user: User = Depends(current_user)):
-    if user.role != Role.MARKETING.value:
+def require_marketing(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    from .models import WorkspaceMembership
+    workspace_id = getattr(user, "_active_workspace_id", None)
+    query = db.query(WorkspaceMembership).filter(WorkspaceMembership.user_id == user.id)
+    if workspace_id:
+        query = query.filter(WorkspaceMembership.workspace_id == workspace_id)
+    membership = query.first()
+    if not membership or membership.role != "MARKETING":
         raise HTTPException(403, "Campaign planning requires the Marketing role")
+    user._active_workspace_id = membership.workspace_id
     return user

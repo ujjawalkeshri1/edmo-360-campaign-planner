@@ -2,6 +2,29 @@
 
 All endpoints are relative to `VITE_API_BASE_URL`, default `http://localhost:8000/api/v1`. JSON uses snake_case. Identifiers are UUID strings; dates are ISO `YYYY-MM-DD`, timestamps ISO 8601 UTC, budgets numeric USD. The frontend sends `credentials: include`. Types are in `src/types/campaign.ts`; requests in `src/services/api.ts`.
 
+## Workspace and registration endpoints
+
+- `POST /auth/register`: transactional workspace, user and Marketing membership creation.
+- `GET /auth/me`: authenticated user, active workspace and membership role.
+- `GET /workspaces`: memberships visible to the authenticated user.
+- `GET /workspaces/current`: active workspace and owner status.
+- `PATCH /workspaces/current`: owner-only workspace name and institution updates.
+
+Example registration:
+
+```json
+{
+  "institution_name": "Example University",
+  "workspace_name": "Example Marketing",
+  "full_name": "Taylor Example",
+  "email": "owner@example.edu",
+  "password": "StrongPass123",
+  "confirm_password": "StrongPass123"
+}
+```
+
+Every campaign, asset, launch and audit response is scoped by the workspace in the authenticated JWT cookie. Campaign and asset identifiers from another workspace return 404; role mismatch returns 403.
+
 ## Authentication and security
 
 Use an HttpOnly session cookie. FastAPI must validate the session and Marketing role on EVERY campaign, recommendation, asset, readiness, audit, and assistant endpoint. Frontend guards are presentation, not security. Configure CORS for the exact frontend origin, `allow_credentials=True`; never use wildcard origin with credentials. Cross-site published cookies need Secure/SameSite configuration appropriate to the backend domain and CSRF protection. Never trust a client-provided role or approval status.
