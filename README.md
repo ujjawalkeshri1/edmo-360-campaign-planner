@@ -63,7 +63,13 @@ No real advertising integrations, spend, student-data collection, or AI generati
 
 ## GitHub
 
-Source is tracked in this project's Git repository. Connect your own GitHub account/repository through Lovable’s More → Developer → Git → GitHub menu (or + → Project → GitHub in the chat input). Account linking cannot be performed by committing source. No GitHub connection or external backend integration has been verified.
+Repository: https://github.com/ujjawalkeshri1/edmo-360-campaign-planner
+
+Verified branch: `main`
+
+Verified final implementation commit: `1e77dd9f3eda885e427441d103f812373fdbe3c2`
+
+The assignment PDFs are intentionally excluded from Git.
 
 ## Checks
 
