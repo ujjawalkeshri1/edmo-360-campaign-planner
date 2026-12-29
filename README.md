@@ -70,7 +70,7 @@ Repository: https://github.com/ujjawalkeshri1/edmo-360-campaign-planner
 
 Verified branch: `main`
 
-The user reported that Render deployed commit `98af19f` and completed migration `20261229_0003`. A later event-time correction was pushed as `db7696e`; the corrected behavior was observed in the live API and UI. GitHub reported Vercel success for `db7696e`. Render's active commit and logs were not independently accessible.
+The user reported that Render deployed commit `98af19f` and completed migration `20261229_0003`. Later event-time and certainty-claim corrections were observed in the live API. GitHub reported Vercel success for `7f94ae7`. Render's active commit and logs were not independently accessible.
 
 The assignment PDFs are intentionally excluded from Git.
 
