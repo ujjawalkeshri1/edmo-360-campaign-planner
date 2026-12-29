@@ -202,13 +202,9 @@ def asset_json(a: Asset):
 def campaign_json(c: Campaign):
     local_dt = c.event_datetime
     if local_dt.tzinfo:
-        iso = local_dt.isoformat()
-        date_value = local_dt.date().isoformat()
-        time_value = local_dt.time().strftime("%H:%M")
-    else:
-        iso = local_dt.isoformat()
-        date_value = local_dt.date().isoformat()
-        time_value = local_dt.time().strftime("%H:%M")
+        local_dt = local_dt.astimezone(ZoneInfo(c.timezone))
+    date_value = local_dt.date().isoformat()
+    time_value = local_dt.time().strftime("%H:%M")
     return {"id": c.id, "event_type": c.event_type, "program": c.program,
             "institution_name": c.institution,
             "event_title": c.title, "event_date": date_value, "event_time": time_value,

@@ -4,7 +4,7 @@ import pytest
 
 from .conftest import brief
 from backend.app import main
-from backend.app.models import LaunchRecord
+from backend.app.models import Campaign, LaunchRecord
 from backend.app.security import JWT_SECRET
 
 
@@ -73,6 +73,21 @@ def test_admissions_audit_denied(admissions):
 def test_valid_campaign_creation(campaign):
     assert campaign["status"] == "DRAFT"
     assert campaign["event_title"] == "Discover your future: Online MBA"
+
+
+@pytest.mark.parametrize(("stored_time", "expected_date", "expected_time"), [
+    (datetime(2027, 2, 27, 22, 0, tzinfo=timezone.utc), "2027-02-27", "17:00"),
+    (datetime(2027, 7, 1, 21, 0, tzinfo=timezone.utc), "2027-07-01", "17:00"),
+    (datetime(2027, 1, 1, 2, 0, tzinfo=timezone.utc), "2026-12-31", "21:00"),
+    (datetime(2027, 2, 27, 17, 0), "2027-02-27", "17:00"),
+])
+def test_campaign_serializes_event_in_its_timezone(db, campaign, stored_time, expected_date, expected_time):
+    stored = db.get(Campaign, campaign["id"])
+    stored.event_datetime = stored_time
+    result = main.campaign_json(stored)
+    assert (result["event_date"], result["event_time"], result["time_zone"]) == (
+        expected_date, expected_time, "America/New_York",
+    )
 
 
 def test_invalid_registration_goal(marketing):
