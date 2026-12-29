@@ -108,6 +108,11 @@ Readiness: `{ ready: boolean, checks: [{ label: string, passed: boolean }] }`. V
 | GET    | /campaigns/{id}/audit                    | none                                    | AuditEvent[]                                                   |
 | POST   | /assistant/parse-brief                   | `{ message: string }`                   | `{ brief: Partial<Brief>, missing_fields: string[] }`          |
 
+Campaign responses include `revision`; recommendation responses include `estimated_registrations`.
+Plan and asset approvals require `{ "confirmed": true }`; asset approval also requires
+`{ "expected_version": 1 }`. Launch requires `{ "confirmed": true, "expected_revision": 1,
+"idempotency_key": "unique-client-key" }`.
+
 List/audit filtering is currently client-side over the returned rows. The assistant is optional, backend-only, and never approves or launches. If returned fields are complete and valid, the user explicitly confirms before the frontend POSTs a draft.
 
 ## Errors

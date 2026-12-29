@@ -159,7 +159,7 @@ export function LaunchDetails({ campaign }: { campaign: Campaign }) {
         confirmText="Confirm simulated launch"
         onConfirm={() =>
           void act(async () => {
-            const c = await api.launch(campaign.id);
+            const c = await api.launch(campaign.id, campaign.revision ?? 1, crypto.randomUUID());
             setConfirm(false);
             return c;
           }, "Simulated launch confirmed by the campaign service.")

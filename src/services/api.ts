@@ -50,7 +50,9 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
           : Array.isArray(error.detail)
             ? error.detail.map((e) => e.msg).join(" ")
             : (error.message ?? message);
-    } catch {}
+    } catch {
+      // Keep the default API error message when the response is not JSON.
+    }
     throw new ApiError(
       res.status,
       res.status === 401
@@ -76,16 +78,26 @@ export const api = {
     request<Campaign>(`/campaigns/${id}/recommendations/generate`, "POST"),
   updateRecommendations: (id: string, recommendations: Recommendation[]) =>
     request<Campaign>(`/campaigns/${id}/recommendations`, "PATCH", { recommendations }),
-  approvePlan: (id: string) => request<Campaign>(`/campaigns/${id}/approve-plan`, "POST"),
+  approvePlan: (id: string) =>
+    request<Campaign>(`/campaigns/${id}/approve-plan`, "POST", { confirmed: true }),
   assets: (id: string) => request<Asset[]>(`/campaigns/${id}/assets`),
   generateAssets: (id: string) => request<Campaign>(`/campaigns/${id}/assets/generate`, "POST"),
   updateAsset: (id: string, content: Record<string, string>) =>
     request<Asset>(`/assets/${id}`, "PATCH", { content }),
   regenerateAsset: (id: string) => request<Asset>(`/assets/${id}/regenerate`, "POST"),
   validateAsset: (id: string) => request<Asset>(`/assets/${id}/validate`, "POST"),
-  approveAsset: (id: string) => request<Asset>(`/assets/${id}/approve`, "POST"),
+  approveAsset: (id: string, expectedVersion = 1) =>
+    request<Asset>(`/assets/${id}/approve`, "POST", {
+      confirmed: true,
+      expected_version: expectedVersion,
+    }),
   readiness: (id: string) => request<Readiness>(`/campaigns/${id}/readiness`),
-  launch: (id: string) => request<Campaign>(`/campaigns/${id}/launch`, "POST"),
+  launch: (id: string, expectedRevision: number, idempotencyKey: string) =>
+    request<Campaign>(`/campaigns/${id}/launch`, "POST", {
+      confirmed: true,
+      expected_revision: expectedRevision,
+      idempotency_key: idempotencyKey,
+    }),
   audit: () => request<AuditEvent[]>("/audit"),
   campaignAudit: (id: string) => request<AuditEvent[]>(`/campaigns/${id}/audit`),
   parseBrief: (message: string) =>

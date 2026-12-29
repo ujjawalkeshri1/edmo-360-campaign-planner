@@ -1,19 +1,19 @@
 # EDMO 360 — Campaign Planner
 
-A complete React/TypeScript frontend for fictional Connected University's Marketing team. The FastAPI backend is separately owned and is NOT implemented here.
+A complete React/TypeScript and FastAPI application for fictional Connected University's Marketing team. It includes persistent campaigns, server-side authorization, offline asset generation, compliance, launch gating and audit history.
 
 ## Stack
 
 React 19, strict TypeScript, Vite, Tailwind v4, shadcn/ui, Lucide, TanStack Query, React Hook Form + Zod, Recharts. This Lovable workspace requires TanStack Start and file-based TanStack Router; React Router is deliberately not installed. Browser-only workspace rendering avoids cross-request demo state leakage.
 
-## Run
+## Setup in five commands or fewer
 
 ```sh
-bun install
-# Copy .env.example to .env.local and configure mode/address.
-bun run dev
-bun run test -- --maxWorkers=2
-bun run build
+python -m pip install -r backend/requirements.txt
+cd backend && python -m uvicorn app.main:app --reload
+cd .. && npm install
+npm run dev
+npm test
 ```
 
 The Lovable preview runs on port 8080. Standard local Vite port follows your configuration. Exact types and endpoints: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).

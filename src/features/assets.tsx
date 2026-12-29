@@ -161,7 +161,7 @@ export function AssetCard({ asset, campaign }: { asset: Asset; campaign: Campaig
             async () => {
               const a =
                 confirm === "approve"
-                  ? await api.approveAsset(asset.id)
+                  ? await api.approveAsset(asset.id, asset.version)
                   : await api.regenerateAsset(asset.id);
               setConfirm(null);
               return a;

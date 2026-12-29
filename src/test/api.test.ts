@@ -60,13 +60,11 @@ describe("Real API errors and boundary", () => {
   it("shows backend validation details", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ detail: "Headline exceeds 30 characters" }), {
-            status: 422,
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "Headline exceeds 30 characters" }), {
+          status: 422,
+        }),
+      ),
     );
     const { api } = await liveApi();
     await expect(api.approveAsset("a")).rejects.toMatchObject({

@@ -29,6 +29,7 @@ export interface Recommendation {
   reason: string;
   cost_per_registration: number;
   allocated_budget: number;
+  estimated_registrations?: number;
   selected: boolean;
 }
 export interface ComplianceCheck {
@@ -50,6 +51,7 @@ export interface Asset {
 export interface Campaign extends Brief {
   id: string;
   status: CampaignStatus;
+  revision?: number;
   updated_at: string;
   created_at: string;
   recommendations: Recommendation[];
