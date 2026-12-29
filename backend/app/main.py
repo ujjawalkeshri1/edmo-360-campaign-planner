@@ -104,27 +104,27 @@ def startup():
 
 
 def seed_users(db: Session):
-    default_workspace = db.query(Workspace).filter_by(slug="connected-university").first()
-    if not default_workspace:
-        marketing_for_owner = db.query(User).filter_by(email="marketing@example.edu").first()
-        default_workspace = Workspace(
-            institution_name="Connected University",
-            workspace_name="Connected University",
-            slug="connected-university",
-            created_by=marketing_for_owner.id if marketing_for_owner else uid(),
-        )
-        db.add(default_workspace)
-        db.flush()
     demo = [
         ("marketing@example.edu", "MarketingDemo123!", "Alex Morgan", Role.MARKETING.value),
         ("admissions@example.edu", "AdmissionsDemo123!", "Jamie Taylor", Role.ADMISSIONS.value),
     ]
     for email, password, name, role in demo:
+        if not db.query(User).filter_by(email=email).first():
+            db.add(User(email=email, password_hash=hash_password(password), display_name=name, role=role))
+    db.flush()
+    marketing_for_owner = db.query(User).filter_by(email="marketing@example.edu").first()
+    default_workspace = db.query(Workspace).filter_by(slug="connected-university").first()
+    if not default_workspace:
+        default_workspace = Workspace(
+            institution_name="Connected University",
+            workspace_name="Connected University",
+            slug="connected-university",
+            created_by=marketing_for_owner.id,
+        )
+        db.add(default_workspace)
+        db.flush()
+    for email, _, _, role in demo:
         user = db.query(User).filter_by(email=email).first()
-        if not user:
-            user = User(email=email, password_hash=hash_password(password), display_name=name, role=role)
-            db.add(user)
-            db.flush()
         if not db.query(WorkspaceMembership).filter_by(workspace_id=default_workspace.id, user_id=user.id).first():
             db.add(WorkspaceMembership(
                 workspace_id=default_workspace.id,
@@ -132,8 +132,8 @@ def seed_users(db: Session):
                 role=role,
                 is_owner=email == "marketing@example.edu",
             ))
-    if default_workspace.created_by not in {u.id for u in db.query(User).all()}:
-        default_workspace.created_by = db.query(User).filter_by(email="marketing@example.edu").first().id
+    if not db.get(User, default_workspace.created_by):
+        default_workspace.created_by = marketing_for_owner.id
     db.commit()
 
 

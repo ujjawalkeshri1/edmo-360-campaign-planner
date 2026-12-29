@@ -4,11 +4,29 @@ Verification date: 2026-12-29
 
 ## Overall status
 
-**COMPLETE WITH DOCUMENTED LIMITATIONS**
+**NOT PRODUCTION-VERIFIED**
 
-Local implementation, tests, security, tenant isolation and GitHub submission are complete. Public deployment is the remaining external blocker because deployment credentials and public hosting URLs were not available.
+This report includes historical local observations, not proof of complete security, tenant isolation or production readiness. The public Render deployment failed; a replacement deployment and the public frontend have not been verified.
 
-## Evidence summary
+## Render startup re-verification — 2026-12-29
+
+- The Alembic console script was reproduced failing to import `app` without the backend directory on `PYTHONPATH`. The Docker image now adds `/app` and uses `exec` for Uvicorn after successful migrations.
+- A fresh migration with SQLite foreign keys enabled reproduced a missing-owner integrity error. Revision `20261229_0002` now avoids creating an ownerless workspace, and startup creates demo users before the workspace. An existing user and campaign were also exercised in isolated migration tests. Previously applied migration revisions are not rerun by Alembic.
+- Standard PostgreSQL URL schemes now select the installed psycopg 3 driver and preserve `sslmode` parameters. Driver selection was checked locally; an actual PostgreSQL/Neon connection, SSL handshake and PostgreSQL migration were **not** tested.
+- Python 3.12 backend tests: 46 passed. Frontend: 33 passed; TypeScript passed; lint passed with 8 warnings; production build passed. Docker build and container imports were not run because Docker was unavailable. Local Python imports and Alembic head resolution passed.
+- Isolated local backend: `/health` and `/docs` returned 200; registration, login, campaign creation, recommendations, plan approval and offline generation of 8 assets succeeded; Admissions campaign access returned 403. Registration and campaign data persisted after backend restart. A browser signed in as Marketing and showed the Admissions access-restricted page against the real local API; a complete browser workflow was not rerun.
+- The supplied public `/health` and `/docs` endpoints did not return successful responses during this check. Render MCP/CLI access was not available; no new deployment ID, migration log or live status was verified.
+- The image now excludes local environment files, databases and virtual environments from the Docker context. No production credentials were inspected or changed.
+
+### Production blockers and security findings
+
+- The backend seeds publicly documented Marketing and Admissions demo passwords in every environment. Public demo access is not suitable for real data; a production access policy is required.
+- JWT secret-length and wildcard-CORS checks run only when `ENVIRONMENT=production`. Confirm that setting in the existing Render service; its actual configuration was not inspected. Cookie and CORS values also require deployed-origin verification.
+- Authentication throttling is process-local, not a distributed production control. The frontend permits an explicitly enabled mock build; production must use `VITE_USE_MOCK_API=false`.
+- The existing Neon revision, data and backup status are unknown. Verify them and test against a separate PostgreSQL database; the configured service may automatically migrate when a commit is pushed. Do not reset the database or apply the blueprint blindly.
+- The Vercel rewrite still targets a placeholder. The public frontend and its cookie/CORS integration remain unverified.
+
+## Historical evidence summary
 
 | Area                            | Evidence                                                                                              |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -34,7 +52,7 @@ Local implementation, tests, security, tenant isolation and GitHub submission ar
 | UTC/timezone-aware event dates         | PASS                      | Event datetimes are timezone-aware and returned in UTC/zone-aware ISO forms.                                          |
 | Decimal money handling                 | PASS                      | Campaign budgets and recommendation allocations use `Numeric` and `Decimal`.                                          |
 | SQLite local development               | PASS                      | Local SQLite and restart persistence verified.                                                                        |
-| PostgreSQL production support          | PASS (configuration)      | `DATABASE_URL` and psycopg support are configured; no hosted PostgreSQL was provided.                                 |
+| PostgreSQL production support          | NOT VERIFIED              | Driver and URL selection tested locally; no PostgreSQL connection or migration tested.                               |
 | Alembic migration                      | PASS                      | Clean migration upgraded to `20261229_0001`.                                                                          |
 | Demo-user seeding                      | PASS                      | Marketing and Admissions credentials seed idempotently.                                                               |
 | JWT HttpOnly cookie login/me/logout    | PASS                      | Live browser login and direct session verification passed.                                                            |
@@ -59,16 +77,16 @@ Local implementation, tests, security, tenant isolation and GitHub submission ar
 | Explicit launch confirmation           | PASS                      | UI confirmation and backend `confirmed=true` gate passed.                                                             |
 | Launch idempotency                     | PASS                      | Unit same-key retry passed; live incompatible retry returned HTTP 409.                                                |
 | Audit actor/timestamp/action           | PASS                      | Live latest audit was `CAMPAIGN_LAUNCHED`, actor `marketing@example.edu`, with 21 campaign audit records.             |
-| Production mock disabled               | PASS                      | `.env` uses `VITE_USE_MOCK_API=false` and live requests reached FastAPI.                                              |
-| Frontend route/button integration      | PASS                      | Live routes, forms, mutations and confirmation dialogs worked through the complete workflow.                          |
+| Production mock disabled               | NOT VERIFIED              | Local real-API mode worked; deployed frontend configuration was not checked.                                           |
+| Frontend route/button integration      | PARTIAL                   | Historical workflow observations exist; not every control or route was independently verified.                        |
 | TanStack Query invalidation            | PASS                      | Live campaign state refreshed after mutations.                                                                        |
 | Assistant parser                       | PASS                      | Backend deterministic parser endpoint implemented.                                                                    |
 | README setup                           | PASS                      | README setup is five commands.                                                                                        |
 | README architecture/data model         | PASS                      | Architecture and ER Mermaid diagrams added.                                                                           |
 | README decisions/limitations/future/AI | PASS                      | Added to README.                                                                                                      |
-| Deployment configuration               | PASS (configuration only) | Render, Docker, Alembic startup and Vercel configuration exist; no public deployment credentials.                     |
-| Public deployment                      | FAIL (external blocker)   | No hosting account, credentials or deployed URLs were supplied.                                                       |
-| PDF file review                        | FAIL (external blocker)   | No PDF assignment file is present in the repository.                                                                  |
+| Deployment configuration               | PARTIAL                   | Configuration exists, but Docker, PostgreSQL and public deployment remain unverified.                                 |
+| Public deployment                      | FAIL (external blocker)   | The reported Render deployment failed; no replacement deployment was verified.                                       |
+| PDF file review                        | PARTIAL                   | Assignment PDF reviewed locally; HR PDF had no extractable text.                                                      |
 | Browser screenshot artifacts           | PASS (not persisted)      | Browser verification was observed in live Playwright page snapshots; no screenshot files were requested or generated. |
 
 ## Bugs found and fixed
@@ -86,7 +104,7 @@ Local implementation, tests, security, tenant isolation and GitHub submission ar
 ## Security findings
 
 - No high-confidence exposed credentials or secret files were found.
-- Public demo passwords are intentional and explicitly fictional.
+- Public demo passwords are intentional but are also seeded in production; this is a real deployment risk.
 - `.env` contains no real secret.
 - CORS has no wildcard in the repository default.
 - Production startup now requires a JWT secret of at least 32 characters.
@@ -100,8 +118,8 @@ Marketing login; draft save; six recommendations; plan approval; 8 asset generat
 
 ## Remaining limitations
 
-- No assignment PDF was present.
-- No public Vercel or Render deployment credentials or URLs were provided.
+- Assignment PDFs were found locally but are not included in the repository.
+- Render deployment credentials and access to a safe PostgreSQL test database were unavailable.
 - The Playwright browser run was executed manually through the browser integration rather than committed as a repository test package.
 - The optional LLM provider is not implemented; template generation is fully operational.
 

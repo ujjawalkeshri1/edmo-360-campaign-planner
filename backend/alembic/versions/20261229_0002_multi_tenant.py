@@ -60,17 +60,14 @@ def upgrade():
     marketing = bind.execute(sa.select(users.c.id).where(users.c.email == "marketing@example.edu").limit(1)).scalar()
     if not marketing:
         marketing = bind.execute(sa.select(users.c.id).limit(1)).scalar()
-    if not marketing:
-        marketing = str(uuid.uuid4())
-
     workspaces = sa.table(
         "workspaces",
         sa.column("id"), sa.column("institution_name"), sa.column("workspace_name"),
         sa.column("slug"), sa.column("created_by"), sa.column("created_at"), sa.column("updated_at"),
     )
     existing = bind.execute(sa.select(workspaces.c.id).where(workspaces.c.slug == "connected-university").limit(1)).scalar()
-    workspace_id = existing or str(uuid.uuid4())
-    if not existing:
+    workspace_id = existing or (str(uuid.uuid4()) if marketing else None)
+    if not existing and marketing:
         bind.execute(workspaces.insert().values(
             id=workspace_id,
             institution_name="Connected University",
@@ -116,9 +113,12 @@ def upgrade():
                     batch_op.create_index("ix_launch_records_workspace_id", ["workspace_id"])
 
     for table_name in ("campaigns", "audit_logs", "launch_records"):
-        if table_name in set(sa.inspect(bind).get_table_names()):
+        if table_name in set(sa.inspect(bind).get_table_names()) and workspace_id:
             bind.execute(sa.text(f"UPDATE {table_name} SET workspace_id = :workspace_id WHERE workspace_id IS NULL"),
                          {"workspace_id": workspace_id})
+        elif table_name in set(sa.inspect(bind).get_table_names()):
+            if bind.execute(sa.text(f"SELECT 1 FROM {table_name} LIMIT 1")).first():
+                raise RuntimeError("Cannot assign existing records to a workspace without an owner")
 
 
 def downgrade():

@@ -119,6 +119,17 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 - Public Vercel/Render deployment requires hosting credentials and must replace the placeholder rewrite destination.
 - Browser automation evidence was captured locally; no public deployed URL was verified.
 - Registration forms are previews and do not collect real student data.
+- The backend seeds publicly documented demo accounts even in production. Do not use it for real data until demo access and other production security controls are addressed.
+
+## Render deployment verification
+
+The Render backend startup runs Alembic before Uvicorn. The image sets the Python import path and forwards shutdown signals to Uvicorn; PostgreSQL URLs are normalized to the installed psycopg 3 driver. Migrations and startup were tested with an isolated SQLite database with foreign keys enforced, **not** against PostgreSQL or Neon. Docker was unavailable during verification.
+
+The reported Render deployment `dep-dcprjq2jnfac73fle5p0` failed at the Alembic import step; a successful replacement deployment has not been verified. See [the verification report](docs/FINAL_VERIFICATION_REPORT.md) for current evidence and limitations.
+
+A separate PostgreSQL migration test and confirmation of the existing Neon database's migration revision and backup remain necessary; do not change or reset that database for testing. In the Render service settings, verify `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and an appropriate `COOKIE_SAMESITE`; do not commit credentials. The blueprint may create a separate database and should not be applied blindly to the existing service.
+
+After an authorized deployment, inspect the new deployment logs and migration result, then verify `https://edmo-360-backend.onrender.com/health` and `/docs`. Configure and rebuild the frontend with its real HTTPS API URL and `VITE_USE_MOCK_API=false`; the Vercel rewrite in this repository is still a placeholder. Verify authentication, cookies and the full workflow on the published frontend before calling the deployment complete.
 
 ## What to build next
 
