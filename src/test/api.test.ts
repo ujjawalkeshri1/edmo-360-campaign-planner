@@ -10,6 +10,27 @@ async function liveApi() {
   return import("@/services/api");
 }
 describe("Real API errors and boundary", () => {
+  it("opens explicitly configured compiled demos without calling FastAPI", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_USE_MOCK_API", "true");
+    vi.resetModules();
+    localStorage.clear();
+    const fetcher = vi.fn().mockRejectedValue(new Error("No FastAPI available"));
+    vi.stubGlobal("fetch", fetcher);
+    const { getWorkspace, isMockMode } = await import("@/services/api");
+    expect(isMockMode).toBe(true);
+    const workspace = await getWorkspace();
+    expect(workspace.user?.role).toBe("MARKETING");
+    expect(workspace.campaigns.length).toBeGreaterThan(0);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("keeps unconfigured production in real API mode", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_USE_MOCK_API", undefined);
+    vi.resetModules();
+    const { isMockMode } = await import("@/services/api");
+    expect(isMockMode).toBe(false);
+  });
   it("uses credentials include and the configured API base", async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
     vi.stubGlobal("fetch", fetcher);

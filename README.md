@@ -24,6 +24,7 @@ The Lovable preview runs on port 8080. Standard local Vite port follows your con
 - `VITE_USE_MOCK_API=true`: isolated fictional demo adapter. Demo state persists in this browser under `edmo360-demo-v1`. First visit starts a clearly labeled Marketing demo session for convenient preview. Use profile → Log out to exercise both demo logins. Remove that browser storage entry to reset demo data.
 - `VITE_USE_MOCK_API=false`: real API only. Development defaults to demo mode if unset; production defaults to real mode if unset. No silent fallback on errors. You may deliberately publish a demo with explicit `true`, but it is NOT a production-connected backend.
 - `.env.example` explicitly sets false. No keys or credentials are required by the frontend other than the user's session.
+- This assignment project ships `.env` with `VITE_USE_MOCK_API=true` explicitly, so compiled previews also open the labeled fictional demo without requesting an unavailable localhost backend. This is a deliberate demo configuration, not an error-triggered fallback. When connecting FastAPI, override it with `VITE_USE_MOCK_API=false` in `.env.local` or the deployment environment and rebuild.
 
 Demo-only credentials: Marketing `marketing@example.edu` / `MarketingDemo123!`; Admissions `admissions@example.edu` / `AdmissionsDemo123!`. Admissions cannot access the campaign workspace. Browser demo roles are not secure and are never used in real API mode.
 

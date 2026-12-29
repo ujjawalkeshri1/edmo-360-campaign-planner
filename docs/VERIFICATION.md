@@ -1,7 +1,7 @@
 # Verification — December 29, 2026
 
 ## Executed
-- `bun run test -- --maxWorkers=2`: 3 test files, 27 tests passed.
+- `bun run test -- --maxWorkers=2`: 3 test files, 29 tests passed, including compiled-demo configuration and unconfigured-production safeguards.
 - `bun run build`: production client and server build passed.
 - Automatic workspace TypeScript checks: build OK after app changes.
 - Chromium / Python Playwright: desktop 1280×1800 and phone 390×844, using the running application at localhost:8080.
@@ -28,3 +28,9 @@
 - No ads are actually published; launches are simulated. Registration forms are previews and do not collect student data.
 - GitHub account/repository linking requires an eligible owner/admin in Lovable's GitHub menu and has not been performed.
 - Workspace requires TanStack Router rather than the requested React Router; equivalent file-based navigation and protected rendering are implemented.
+
+## Compiled-preview connection fix
+- The reported compiled preview requested `http://localhost:8000/api/v1/auth/me`; no FastAPI backend was available. Development-only demo defaults do not apply to compiled previews.
+- Added explicit project `.env` configuration `VITE_USE_MOCK_API=true`; no runtime fallback or live-mode behavior was changed. `.env.example` remains the real-backend setup example.
+- Browser checks passed against both localhost:8080 development and the compiled Cloudflare Worker served with `wrangler dev --config dist/server/wrangler.json --port 4173`: overview, campaign navigation, reload, visible fictional-demo labeling, zero localhost:8000 requests, and no page runtime errors.
+- Plain `vite preview` was unsuitable for this Nitro output because it looked for a nonexistent `dist/server/server.js`; the generated Worker configuration was used for compiled verification instead.
