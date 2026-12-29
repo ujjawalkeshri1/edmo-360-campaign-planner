@@ -1,4 +1,9 @@
+from datetime import datetime, timedelta, timezone
+import jwt
+
 from .conftest import brief
+from backend.app import main
+from backend.app.security import JWT_SECRET
 
 
 def test_marketing_login(marketing):
@@ -17,6 +22,30 @@ def test_invalid_login(client):
 def test_logout(marketing):
     assert marketing.post("/api/v1/auth/logout").status_code == 200
     assert marketing.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_deletes_cross_site_cookie_with_matching_attributes(client, monkeypatch):
+    monkeypatch.setattr(main, "COOKIE_SECURE", True)
+    monkeypatch.setattr(main, "COOKIE_SAMESITE", "none")
+    response = client.post("/api/v1/auth/logout")
+    cookie = response.headers["set-cookie"].lower()
+    assert "session=" in cookie
+    assert "max-age=0" in cookie
+    assert "path=/" in cookie
+    assert "secure" in cookie
+    assert "httponly" in cookie
+    assert "samesite=none" in cookie
+
+
+def test_expired_session_is_rejected(marketing):
+    user_id = marketing.get("/api/v1/auth/me").json()["id"]
+    token = jwt.encode(
+        {"sub": user_id, "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
+        JWT_SECRET,
+        algorithm="HS256",
+    )
+    response = marketing.get("/api/v1/auth/me", headers={"cookie": f"session={token}"})
+    assert response.status_code == 401
 
 
 def test_unauthenticated_campaign(client):

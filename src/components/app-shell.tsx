@@ -1,4 +1,4 @@
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, Navigate, useLocation } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
@@ -39,8 +39,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useWorkspace } from "@/features/workspace";
-import { api, isMockMode } from "@/services/api";
-import { LoginView, AccessDeniedView } from "@/features/auth";
+import { isMockMode } from "@/services/api";
+import { AccessDeniedView } from "@/features/auth";
 const nav = [
   { to: "/" as const, label: "Overview", icon: LayoutDashboard },
   { to: "/campaigns" as const, label: "Campaigns", icon: Megaphone },
@@ -69,13 +69,13 @@ export function Brand() {
 }
 export function AppShell({ children }: { children: ReactNode }) {
   const path = useLocation().pathname;
-  const { user, campaigns, audit, act } = useWorkspace();
+  const { user, campaigns, audit, busy, signOut } = useWorkspace();
   const institutionName = user?.workspace?.institution_name ?? "Connected University";
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [panel, setPanel] = useState<"help" | "notifications" | "profile" | null>(null);
   if (path === "/login" || path === "/create-workspace") return <>{children}</>;
-  if (!user) return <LoginView />;
+  if (!user) return <Navigate to="/login" replace />;
   if (user.role !== "MARKETING") return <AccessDeniedView />;
   const awaiting = campaigns.filter((c) => c.status === "ASSETS_DRAFTED").length;
   const current =
@@ -229,9 +229,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <UserRound size={15} />
                   My profile
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => void act(() => api.logout(), "You have signed out.")}
-                >
+                <DropdownMenuItem disabled={busy} onClick={() => void signOut()}>
                   <LogOut size={15} />
                   Log out
                 </DropdownMenuItem>

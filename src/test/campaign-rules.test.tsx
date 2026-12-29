@@ -157,6 +157,12 @@ describe("Roles, approval rendering and launch gating", () => {
   });
 });
 describe("Isolated demo workflow", () => {
+  beforeEach(async () => {
+    await mockRequest("/auth/login", "POST", {
+      email: "marketing@example.edu",
+      password: "MarketingDemo123!",
+    });
+  });
   it("invalidates an asset approval after an edit and records the action", async () => {
     const all = await mockRequest<Campaign[]>("/campaigns", "GET");
     const c = all.find((c) => c.status === "READY_TO_LAUNCH");

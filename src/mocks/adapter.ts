@@ -177,7 +177,7 @@ function seed(): DemoState {
     return c;
   });
   return {
-    user: marketing,
+    user: null,
     campaigns,
     audit: [
       {

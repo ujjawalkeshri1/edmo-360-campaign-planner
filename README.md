@@ -27,12 +27,14 @@ The Lovable preview runs on port 8080. Standard local Vite port follows your con
 ## Environment and demo mode
 
 - `VITE_API_BASE_URL`: default `http://localhost:8000/api/v1`.
-- `VITE_USE_MOCK_API=true`: isolated fictional demo adapter. Demo state persists in this browser under `edmo360-demo-v1`. First visit starts a clearly labeled Marketing demo session for convenient preview. Use profile → Log out to exercise both demo logins. Remove that browser storage entry to reset demo data.
+- `VITE_USE_MOCK_API=true`: isolated fictional demo adapter. Demo state persists in this browser under `edmo360-demo-v1`; sign in intentionally with a demo account. Remove that browser storage entry to reset demo data.
 - `VITE_USE_MOCK_API=false`: real API only. Development defaults to demo mode if unset; production defaults to real mode if unset. No silent fallback on errors. You may deliberately publish a demo with explicit `true`, but it is NOT a production-connected backend.
 - `.env.example` explicitly sets false. No keys or credentials are required by the frontend other than the user's session.
 - This repository ships `.env` with `VITE_USE_MOCK_API=false` for production-style real-API verification. Set `VITE_USE_MOCK_API=true` only when intentionally publishing or testing the isolated fictional demo.
 
 Demo-only credentials: Marketing `marketing@example.edu` / `MarketingDemo123!`; Admissions `admissions@example.edu` / `AdmissionsDemo123!`. Admissions cannot access the campaign workspace. Browser demo roles are not secure and are never used in real API mode.
+
+Real API authentication uses an HttpOnly cookie; login and logout confirm the resulting session with the backend. For a cross-site frontend and backend, configure an exact CORS origin, `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none`. Browsers that block third-party cookies may prevent sign-in; use a verified same-origin deployment or allow the cookie rather than disabling those protections. JWTs are stateless: logging out removes the browser cookie but does not revoke a previously copied token before it expires.
 
 ## Included screens / routes
 

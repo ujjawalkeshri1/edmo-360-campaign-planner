@@ -295,7 +295,8 @@ def me(db: Session = Depends(get_db), user: User = Depends(current_user)):
 
 @app.post("/api/v1/auth/logout")
 def logout(response: Response):
-    response.delete_cookie("session", path="/")
+    response.delete_cookie("session", path="/", secure=COOKIE_SECURE,
+                           httponly=True, samesite=COOKIE_SAMESITE)
     return None
 
 

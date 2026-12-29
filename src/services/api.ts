@@ -33,6 +33,7 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
       method,
       credentials: "include",
       headers: { "Content-Type": "application/json" },
+      ...(path === "/auth/me" ? { cache: "no-store" as const } : {}),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
@@ -56,7 +57,7 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
     }
     throw new ApiError(
       res.status,
-      res.status === 401
+      res.status === 401 && path !== "/auth/login"
         ? "Your session has expired. Please sign in."
         : res.status === 403
           ? "Campaign planning requires the Marketing role."
@@ -66,9 +67,25 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
   if (res.status === 204) return null as T;
   return res.json() as Promise<T>;
 }
+async function authenticate(path: string, body: unknown): Promise<User> {
+  const authenticated = await request<User>(path, "POST", body);
+  let session: User | null;
+  try {
+    session = await request<User | null>("/auth/me");
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+    session = null;
+  }
+  if (!session || session.id !== authenticated.id) {
+    throw new ApiError(
+      0,
+      "Your session could not be confirmed. Check whether your browser blocks cross-site cookies; if you registered, your account may already have been created.",
+    );
+  }
+  return session;
+}
 export const api = {
-  login: (email: string, password: string) =>
-    request<User>("/auth/login", "POST", { email, password }),
+  login: (email: string, password: string) => authenticate("/auth/login", { email, password }),
   register: (payload: {
     institution_name: string;
     workspace_name: string;
@@ -76,7 +93,7 @@ export const api = {
     email: string;
     password: string;
     confirm_password: string;
-  }) => request<User>("/auth/register", "POST", payload),
+  }) => authenticate("/auth/register", payload),
   logout: () => request<null>("/auth/logout", "POST"),
   me: () => request<User | null>("/auth/me"),
   workspaces: () => request<WorkspaceInfo[]>("/workspaces"),

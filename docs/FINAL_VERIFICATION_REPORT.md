@@ -6,7 +6,15 @@ Verification date: 2026-12-29
 
 **NOT PRODUCTION-VERIFIED**
 
-This report includes historical local observations, not proof of complete security, tenant isolation or production readiness. The public Render deployment failed; a replacement deployment and the public frontend have not been verified.
+This report includes historical local observations, not proof of complete security, tenant isolation or production readiness. The public frontend and backend were reachable during later authentication checks; deployment of the logout fix has not yet been verified.
+
+## Authentication re-verification — 2026-12-29
+
+- The deployed Marketing logout was reproduced: the UI displayed success while `/auth/me` still returned 200. Its deletion cookie used `SameSite=Lax` without `Secure`, unlike the configured cross-site login cookie.
+- The backend now applies the configured cookie attributes when deleting the cookie. The client confirms the session is gone, clears private query data and redirects to sign-in; failed or unconfirmed logout is reported as an error. Login and registration also verify the resulting session.
+- Local browser checks used a separate database and cross-site local origins with Secure/SameSite=None cookies. Marketing and Admissions logout, registered-owner logout, session refresh, and protected-route redirects worked.
+- An isolated incognito browser context was unavailable in the test environment. Blocking third-party cookies remains unsupported by the current cross-site architecture; simulated missing-cookie responses are covered by automated tests.
+- JWTs are stateless: removing the browser cookie does not revoke a previously copied token before expiry. Public demo accounts and other production limitations below still apply.
 
 ## Render startup re-verification — 2026-12-29
 

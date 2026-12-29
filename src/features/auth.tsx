@@ -271,7 +271,7 @@ export function RegisterView() {
 }
 
 export function AccessDeniedView() {
-  const { user, act, busy } = useWorkspace();
+  const { user, signOut, busy } = useWorkspace();
   return (
     <div className="access-denied">
       <div className="empty-icon">
@@ -286,7 +286,7 @@ export function AccessDeniedView() {
       <div className="denied-user">
         Signed in as <strong>{user?.email ?? "Admissions advisor"}</strong>
       </div>
-      <Button disabled={busy} onClick={() => void act(() => api.logout(), "You have signed out.")}>
+      <Button disabled={busy} onClick={() => void signOut()}>
         Sign out and use another account
       </Button>
       <Link to="/login" className="text-link">

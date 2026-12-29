@@ -20,8 +20,12 @@ describe("Real API errors and boundary", () => {
     const { getWorkspace, isMockMode } = await import("@/services/api");
     expect(isMockMode).toBe(true);
     const workspace = await getWorkspace();
-    expect(workspace.user?.role).toBe("MARKETING");
-    expect(workspace.campaigns.length).toBeGreaterThan(0);
+    expect(workspace.user).toBeNull();
+    const { api } = await import("@/services/api");
+    await api.login("marketing@example.edu", "MarketingDemo123!");
+    expect((await getWorkspace()).campaigns.length).toBeGreaterThan(0);
+    await api.logout();
+    expect((await getWorkspace()).user).toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("keeps unconfigured production in real API mode", async () => {
@@ -49,6 +53,21 @@ describe("Real API errors and boundary", () => {
       message: "Your session has expired. Please sign in.",
     });
   });
+  it("reports invalid login credentials without calling them an expired session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "The email or password is incorrect" }), {
+          status: 401,
+        }),
+      ),
+    );
+    const { api } = await liveApi();
+    await expect(api.login("owner@example.edu", "wrong")).rejects.toMatchObject({
+      status: 401,
+      message: "The email or password is incorrect",
+    });
+  });
   it("reports 403 as Marketing-only access", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 403 })));
     const { api } = await liveApi();
@@ -73,12 +92,19 @@ describe("Real API errors and boundary", () => {
     });
   });
   it("posts workspace registration through the real API", async () => {
-    const fetcher = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ id: "u1", name: "Owner", email: "owner@example.edu", role: "MARKETING" }),
-        {
-          status: 201,
-        },
+    const fetcher = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: "u1",
+            name: "Owner",
+            email: "owner@example.edu",
+            role: "MARKETING",
+          }),
+          {
+            status: 201,
+          },
+        ),
       ),
     );
     vi.stubGlobal("fetch", fetcher);
@@ -94,6 +120,42 @@ describe("Real API errors and boundary", () => {
     expect(fetcher).toHaveBeenCalledWith(
       expect.stringContaining("/auth/register"),
       expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
+  it("does not report login success when the browser did not retain the session cookie", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "u1",
+            name: "Owner",
+            email: "owner@example.edu",
+            role: "MARKETING",
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetcher);
+    const { api } = await liveApi();
+    await expect(api.login("owner@example.edu", "password")).rejects.toThrow(
+      /session could not be confirmed/i,
+    );
+    expect(fetcher).toHaveBeenLastCalledWith(
+      expect.stringContaining("/auth/me"),
+      expect.objectContaining({ credentials: "include", cache: "no-store" }),
+    );
+  });
+  it("rejects a login if the browser still presents a different user's session", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "new-user" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "old-user" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const { api } = await liveApi();
+    await expect(api.login("owner@example.edu", "password")).rejects.toThrow(
+      /session could not be confirmed/i,
     );
   });
   it("never falls back to demo data after a network error", async () => {
