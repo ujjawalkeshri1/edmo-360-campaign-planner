@@ -1,29 +1,63 @@
-# Welcome to your Lovable project
+# EDMO 360 — Campaign Planner
 
-This project was built with [Lovable](https://lovable.dev).
+A complete React/TypeScript frontend for fictional Connected University's Marketing team. The FastAPI backend is separately owned and is NOT implemented here.
 
-## Build with Lovable
+## Stack
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+React 19, strict TypeScript, Vite, Tailwind v4, shadcn/ui, Lucide, TanStack Query, React Hook Form + Zod, Recharts. This Lovable workspace requires TanStack Start and file-based TanStack Router; React Router is deliberately not installed. Browser-only workspace rendering avoids cross-request demo state leakage.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Run
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+bun install
+# Copy .env.example to .env.local and configure mode/address.
+bun run dev
+bun run test -- --maxWorkers=2
+bun run build
 ```
 
-## Built with
+The Lovable preview runs on port 8080. Standard local Vite port follows your configuration. Exact types and endpoints: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+## Environment and demo mode
+
+- `VITE_API_BASE_URL`: default `http://localhost:8000/api/v1`.
+- `VITE_USE_MOCK_API=true`: isolated fictional demo adapter. Demo state persists in this browser under `edmo360-demo-v1`. First visit starts a clearly labeled Marketing demo session for convenient preview. Use profile → Log out to exercise both demo logins. Remove that browser storage entry to reset demo data.
+- `VITE_USE_MOCK_API=false`: real API only. Development defaults to demo mode if unset; production defaults to real mode if unset. No silent fallback on errors. You may deliberately publish a demo with explicit `true`, but it is NOT a production-connected backend.
+- `.env.example` explicitly sets false. No keys or credentials are required by the frontend other than the user's session.
+
+Demo-only credentials: Marketing `marketing@example.edu` / `MarketingDemo123!`; Admissions `admissions@example.edu` / `AdmissionsDemo123!`. Admissions cannot access the campaign workspace. Browser demo roles are not secure and are never used in real API mode.
+
+## Included screens / routes
+
+- `/`: overview, calculated campaign metrics, status chart, recent activity, recent campaigns.
+- `/campaigns`: searchable/status-filtered campaign table; filters in URL.
+- `/campaigns/new`: validated event brief and save draft.
+- `/campaigns/$id`: resumable state-gated five-step wizard: brief, strategy, assets, approvals, launch.
+- `/creative-studio`: all generated asset sets, separate ad/landing-page/form editors, desktop/mobile previews.
+- `/approvals`: compliance summaries, approval progress, explicit asset approvals.
+- `/launch`: backend readiness checks, disabled launch until ready, explicit simulation confirmation, confirmed timestamp and asset references.
+- `/audit`: campaign/action/date/search filters, audit records, campaign links.
+- `/assistant`: optional backend brief parsing, missing fields, explicit draft creation. No fake demo AI.
+- `/login`: professional sign-in, two demo autofill buttons.
+- `/access-denied`: Admissions role restriction.
+- Root not-found and retryable error handling; shared loading state, toasts, duplicate-submit disabled controls, mobile drawer/collapsible desktop sidebar.
+
+Shared components: AppShell, PageHeading, StatusBadge, CampaignTable, Stepper, BriefForm, Strategy/ChannelIcon, AssetCard/AssetEditor, ComplianceReview, LaunchDetails, SelectControl, ConfirmDialog, EmptyState, WorkspaceLoading. Modules live in `src/features`, API in `src/services`, isolated mocks in `src/mocks`, rules/types in `src/features/rules.ts` and `src/types`.
+
+## Connect FastAPI
+
+1. Implement every mandatory endpoint and matching expanded responses in the API contract, including cookie sessions, server-side Marketing checks, compliance, transactional audit writes, and launch readiness. No Supabase/Firebase/Lovable Cloud is used.
+2. Configure CORS for the exact local/preview/published frontend origin with credentials, and appropriate secure cookies/CSRF handling. Verify your cookie configuration on the published domain.
+3. Set `VITE_API_BASE_URL` to your HTTPS FastAPI service address including `/api/v1` and `VITE_USE_MOCK_API=false`. A published browser's localhost is that visitor's own machine, not your development computer.
+4. Restart your local development process after environment changes; rebuild/re-publish for production changes.
+5. Test login/logout, Admissions 403, session expiry 401, create/save/reload, recommendations, explicit approvals, validation failures, edit/regeneration approval reset, readiness, simulated launch, audit. Confirm no demo records or fabricated analytics appear in real mode.
+
+No real advertising integrations, spend, student-data collection, or AI generation are performed by the frontend. Content, assumptions, and demo activity are fictional. The backend must supply real production generation. The mock compliance rules are illustrative, not complete production policy enforcement.
+
+## GitHub
+
+Source is tracked in this project's Git repository. Connect your own GitHub account/repository through Lovable’s More → Developer → Git → GitHub menu (or + → Project → GitHub in the chat input). Account linking cannot be performed by committing source. No GitHub connection or external backend integration has been verified.
+
+## Checks
+
+Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, launch gating, duplicate launch, and HTTP/network error handling. See `src/test`. Browser verification and production-build results are recorded in `docs/VERIFICATION.md` after execution.

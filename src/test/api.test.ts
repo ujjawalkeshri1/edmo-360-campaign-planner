@@ -1,0 +1,62 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+async function liveApi() {
+  vi.stubEnv("VITE_USE_MOCK_API", "false");
+  vi.resetModules();
+  return import("@/services/api");
+}
+describe("Real API errors and boundary", () => {
+  it("uses credentials include and the configured API base", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const { api, apiBaseUrl } = await liveApi();
+    await api.campaigns();
+    expect(fetcher).toHaveBeenCalledWith(
+      `${apiBaseUrl}/campaigns`,
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+  it("reports 401 as an expired session", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    const { api } = await liveApi();
+    await expect(api.campaigns()).rejects.toMatchObject({
+      status: 401,
+      message: "Your session has expired. Please sign in.",
+    });
+  });
+  it("reports 403 as Marketing-only access", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 403 })));
+    const { api } = await liveApi();
+    await expect(api.campaigns()).rejects.toMatchObject({
+      status: 403,
+      message: "Campaign planning requires the Marketing role.",
+    });
+  });
+  it("shows backend validation details", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ detail: "Headline exceeds 30 characters" }), {
+            status: 422,
+          }),
+        ),
+    );
+    const { api } = await liveApi();
+    await expect(api.approveAsset("a")).rejects.toMatchObject({
+      status: 422,
+      message: "Headline exceeds 30 characters",
+    });
+  });
+  it("never falls back to demo data after a network error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const { api, isMockMode } = await liveApi();
+    expect(isMockMode).toBe(false);
+    await expect(api.campaigns()).rejects.toMatchObject({ status: 0 });
+  });
+});

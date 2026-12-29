@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Use TanStack Start file routes with React, Vite, and TypeScript; this workspace requires TanStack Router rather than React Router.
+- Keep the FastAPI client in src/services and development adapters in src/mocks; production never falls back to mocks, preserving the separately owned backend.
+- Keep shared workflow models and rules in src/types and src/features; test business rules beside existing tests.
