@@ -63,14 +63,15 @@ class TemplateGenerator(TextGenerator):
 class LLMGenerator(TextGenerator):
     def generate_ad_copy(self, campaign, channel, variant=1):
         raise RuntimeError("LLM_GENERATOR_NOT_CONFIGURED")
-    generate_landing_page = generate_ad_copy
-    generate_registration_form = generate_ad_copy
-    regenerate_asset = generate_ad_copy
+    def generate_landing_page(self, campaign, variant=1):
+        raise RuntimeError("LLM_GENERATOR_NOT_CONFIGURED")
+    def generate_registration_form(self, campaign, variant=1):
+        raise RuntimeError("LLM_GENERATOR_NOT_CONFIGURED")
+    def regenerate_asset(self, campaign, asset_type, channel, version):
+        raise RuntimeError("LLM_GENERATOR_NOT_CONFIGURED")
 
 
 def get_generator():
     if os.getenv("GENERATOR_PROVIDER", "template").lower() == "llm":
-        if os.getenv("LLM_API_KEY"):
-            raise RuntimeError("LLM provider adapter is not configured")
-        return TemplateGenerator()
+        raise RuntimeError("LLM provider adapter is not configured")
     return TemplateGenerator()

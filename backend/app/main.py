@@ -78,6 +78,12 @@ class AssistantRequest(BaseModel):
 
 @app.on_event("startup")
 def startup():
+    if os.getenv("ENVIRONMENT", "").lower() == "production":
+        secret = os.getenv("JWT_SECRET", "")
+        if len(secret) < 32:
+            raise RuntimeError("JWT_SECRET must contain at least 32 characters in production")
+        if "*" in cors_origins:
+            raise RuntimeError("Wildcard CORS origins are not allowed")
     Base.metadata.create_all(engine)
     db = next(get_db())
     try:
@@ -101,8 +107,16 @@ def seed_users(db: Session):
 async def csrf_origin_middleware(request: Request, call_next):
     if request.method in {"POST", "PATCH", "PUT", "DELETE"} and request.url.path != "/health":
         origin = request.headers.get("origin")
+        referer = request.headers.get("referer")
+        allowed_origin = origin if origin else (referer.split("/", 3)[0] + "//" + referer.split("/")[2] if referer and "/" in referer else None)
         if origin and origin not in cors_origins:
             raise HTTPException(403, "Untrusted origin")
+        if referer and referer.rstrip("/") not in [value.rstrip("/") for value in cors_origins]:
+            referer_origin = referer.split("/", 3)[0] + "//" + referer.split("/")[2]
+            if referer_origin not in cors_origins:
+                raise HTTPException(403, "Untrusted origin")
+        if "session=" in request.headers.get("cookie", "") and not allowed_origin and os.getenv("TESTING") != "true":
+            raise HTTPException(403, "Origin or referer required")
     return await call_next(request)
 
 
@@ -236,14 +250,31 @@ def get_campaign(campaign_id: str, db: Session = Depends(get_db), user: User = D
 
 @app.patch("/api/v1/campaigns/{campaign_id}")
 def update_campaign(campaign_id: str, req: BriefRequest, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
         raise HTTPException(409, "Launched campaigns cannot be edited")
     event_dt = parse_brief(req)
-    changed_plan = (c.event_type, c.program, c.title, c.audience, c.paid_budget) != (
-        req.event_type, req.program, req.event_title, req.target_audience, Decimal(str(req.budget)))
+    changed_plan = (
+        c.event_type,
+        c.program,
+        c.title,
+        c.event_datetime,
+        c.timezone,
+        c.audience,
+        c.registration_goal,
+        c.paid_budget,
+    ) != (
+        req.event_type,
+        req.program,
+        req.event_title,
+        event_dt,
+        req.time_zone,
+        req.target_audience,
+        req.registration_goal,
+        Decimal(str(req.budget)),
+    )
     c.event_type, c.program, c.title, c.event_datetime = req.event_type, req.program, req.event_title, event_dt
     c.timezone, c.audience, c.registration_goal, c.paid_budget = req.time_zone, req.target_audience, req.registration_goal, Decimal(str(req.budget))
     c.updated_at = utcnow()
@@ -263,7 +294,7 @@ def update_campaign(campaign_id: str, req: BriefRequest, db: Session = Depends(g
 
 @app.post("/api/v1/campaigns/{campaign_id}/recommendations/generate")
 def generate_recommendations(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -272,6 +303,10 @@ def generate_recommendations(campaign_id: str, db: Session = Depends(get_db), us
         for r in c.recommendations:
             db.delete(r)
         db.flush()
+    for a in c.assets:
+        db.delete(a)
+    c.plan_approved_at = None
+    c.revision += 1
     budget = Decimal(str(c.paid_budget))
     portions = [Decimal("0.30"), Decimal("0.20"), Decimal("0.25"), Decimal("0.10"), Decimal("0.05"), Decimal("0.10")]
     reasons = [
@@ -301,7 +336,7 @@ def generate_recommendations(campaign_id: str, db: Session = Depends(get_db), us
 @app.patch("/api/v1/campaigns/{campaign_id}/recommendations")
 def update_recommendations(campaign_id: str, req: RecommendationsRequest, db: Session = Depends(get_db),
                            user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -332,6 +367,7 @@ def update_recommendations(campaign_id: str, req: RecommendationsRequest, db: Se
         r.estimated_registrations = int(r.allocated_budget // r.cost_per_registration) if item.selected else 0
     c.status = "RECOMMENDATIONS_READY"
     c.plan_approved_at = None
+    c.revision += 1
     c.updated_at = utcnow()
     for a in c.assets:
         db.delete(a)
@@ -344,7 +380,7 @@ def update_recommendations(campaign_id: str, req: RecommendationsRequest, db: Se
 @app.post("/api/v1/campaigns/{campaign_id}/approve-plan")
 def approve_plan(campaign_id: str, req: ConfirmationRequest | None = None,
                  db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
@@ -358,6 +394,7 @@ def approve_plan(campaign_id: str, req: ConfirmationRequest | None = None,
         raise HTTPException(422, "Selected channel budgets exceed the campaign paid budget")
     c.status = "PLAN_APPROVED"
     c.plan_approved_at = utcnow()
+    c.revision += 1
     c.updated_at = utcnow()
     audit(db, c, user, "PLAN_APPROVED", "Channel plan approved explicitly.")
     db.commit()
@@ -375,7 +412,7 @@ def get_assets(campaign_id: str, db: Session = Depends(get_db), user: User = Dep
 
 @app.post("/api/v1/campaigns/{campaign_id}/assets/generate")
 def generate_assets(campaign_id: str, db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if c.status not in {"PLAN_APPROVED", "ASSETS_DRAFTED"}:
@@ -397,6 +434,7 @@ def generate_assets(campaign_id: str, db: Session = Depends(get_db), user: User 
         db.add(Asset(campaign_id=c.id, asset_type="REGISTRATION_FORM", channel="Website",
                      content=generator.generate_registration_form(c), status="DRAFT", version=1))
     c.status = "ASSETS_DRAFTED"
+    c.revision += 1
     c.updated_at = utcnow()
     audit(db, c, user, "ASSETS_GENERATED", "Generated ad, landing page, and registration assets.")
     db.commit()
@@ -421,6 +459,7 @@ def invalidate_asset(db: Session, asset: Asset, campaign: Campaign, user: User, 
     asset.approved_at = None
     asset.updated_at = utcnow()
     campaign.status = "ASSETS_DRAFTED"
+    campaign.revision += 1
     campaign.updated_at = utcnow()
     audit(db, campaign, user, action, details, asset.id)
 
@@ -459,8 +498,10 @@ def validate_asset(asset_id: str, db: Session = Depends(get_db), user: User = De
 @app.post("/api/v1/assets/{asset_id}/approve")
 def approve_asset(asset_id: str, req: ConfirmationRequest | None = None,
                   db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    a = get_asset(db, asset_id)
-    c = db.get(Campaign, a.campaign_id)
+    a = db.query(Asset).filter(Asset.id == asset_id).with_for_update().first()
+    if not a:
+        raise HTTPException(404, "Asset not found")
+    c = db.query(Campaign).filter(Campaign.id == a.campaign_id).with_for_update().first()
     if c.status == "LAUNCHED":
         raise HTTPException(409, "Launched campaigns cannot be edited")
     if not req or req.confirmed is not True:
@@ -520,7 +561,7 @@ def get_readiness(campaign_id: str, db: Session = Depends(get_db), user: User = 
 @app.post("/api/v1/campaigns/{campaign_id}/launch")
 def launch_campaign(campaign_id: str, req: LaunchRequest | None = None,
                     db: Session = Depends(get_db), user: User = Depends(require_marketing)):
-    c = db.get(Campaign, campaign_id)
+    c = db.query(Campaign).filter(Campaign.id == campaign_id).with_for_update().first()
     if not c:
         raise HTTPException(404, "Campaign not found")
     if not req or req.confirmed is not True:

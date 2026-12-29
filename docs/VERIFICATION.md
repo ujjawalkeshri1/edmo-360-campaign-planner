@@ -29,8 +29,6 @@
 - GitHub account/repository linking requires an eligible owner/admin in Lovable's GitHub menu and has not been performed.
 - Workspace requires TanStack Router rather than the requested React Router; equivalent file-based navigation and protected rendering are implemented.
 
-## Compiled-preview connection fix
-- The reported compiled preview requested `http://localhost:8000/api/v1/auth/me`; no FastAPI backend was available. Development-only demo defaults do not apply to compiled previews.
-- Added explicit project `.env` configuration `VITE_USE_MOCK_API=true`; no runtime fallback or live-mode behavior was changed. `.env.example` remains the real-backend setup example.
-- Browser checks passed against both localhost:8080 development and the compiled Cloudflare Worker served with `wrangler dev --config dist/server/wrangler.json --port 4173`: overview, campaign navigation, reload, visible fictional-demo labeling, zero localhost:8000 requests, and no page runtime errors.
-- Plain `vite preview` was unsuitable for this Nitro output because it looked for a nonexistent `dist/server/server.js`; the generated Worker configuration was used for compiled verification instead.
+## Compiled-preview connection status
+- The repository `.env` now explicitly uses real API mode (`VITE_USE_MOCK_API=false`).
+- The prior compiled-preview demo configuration is no longer the project default.

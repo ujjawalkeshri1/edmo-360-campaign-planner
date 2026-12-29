@@ -24,7 +24,7 @@ The Lovable preview runs on port 8080. Standard local Vite port follows your con
 - `VITE_USE_MOCK_API=true`: isolated fictional demo adapter. Demo state persists in this browser under `edmo360-demo-v1`. First visit starts a clearly labeled Marketing demo session for convenient preview. Use profile → Log out to exercise both demo logins. Remove that browser storage entry to reset demo data.
 - `VITE_USE_MOCK_API=false`: real API only. Development defaults to demo mode if unset; production defaults to real mode if unset. No silent fallback on errors. You may deliberately publish a demo with explicit `true`, but it is NOT a production-connected backend.
 - `.env.example` explicitly sets false. No keys or credentials are required by the frontend other than the user's session.
-- This assignment project ships `.env` with `VITE_USE_MOCK_API=true` explicitly, so compiled previews also open the labeled fictional demo without requesting an unavailable localhost backend. This is a deliberate demo configuration, not an error-triggered fallback. When connecting FastAPI, override it with `VITE_USE_MOCK_API=false` in `.env.local` or the deployment environment and rebuild.
+- This repository ships `.env` with `VITE_USE_MOCK_API=false` for production-style real-API verification. Set `VITE_USE_MOCK_API=true` only when intentionally publishing or testing the isolated fictional demo.
 
 Demo-only credentials: Marketing `marketing@example.edu` / `MarketingDemo123!`; Admissions `admissions@example.edu` / `AdmissionsDemo123!`. Admissions cannot access the campaign workspace. Browser demo roles are not secure and are never used in real API mode.
 
@@ -62,3 +62,61 @@ Source is tracked in this project's Git repository. Connect your own GitHub acco
 ## Checks
 
 Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, launch gating, duplicate launch, and HTTP/network error handling. See `src/test`. Browser verification and production-build results are recorded in `docs/VERIFICATION.md` after execution.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser[TanStack Start React UI] -->|Credentialed fetch| API[FastAPI]
+  API --> DB[(SQLite local / PostgreSQL production)]
+  API --> Compliance[Compliance service]
+  API --> Generator[Offline template generator]
+  API --> Audit[Transactional audit log]
+```
+
+The frontend is presentation and UX; FastAPI is authoritative for authentication, roles, state transitions, budgets, compliance, approvals and launch gates.
+
+## Data model
+
+```mermaid
+erDiagram
+  USER ||--o{ CAMPAIGN : creates
+  CAMPAIGN ||--o{ RECOMMENDATION : has
+  CAMPAIGN ||--o{ ASSET : generates
+  CAMPAIGN ||--o{ AUDIT_LOG : records
+  CAMPAIGN ||--o| LAUNCH_RECORD : launches
+  USER ||--o{ AUDIT_LOG : acts
+```
+
+Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `audit_logs`, and `launch_records`. UUIDs, foreign keys, indexes, timezone-aware timestamps, decimal budgets and revision/version fields preserve durable workflow state.
+
+## Campaign and compliance decisions
+
+- Estimates use `floor(selected allocated budget / fixed fictional cost per registration)`.
+- Organic and email allocations are illustrative execution or promotion costs, not media-spend claims.
+- Shortfall warnings do not block approval.
+- Google headlines are limited to 30 characters and descriptions to 90.
+- Prohibited claims are blocked with deterministic phrase matching, documented as a prototype guardrail.
+- Asset approval binds to the exact asset version.
+- Launches are simulated and create no real advertising activity.
+
+## Known limitations
+
+- The optional LLM provider adapter is not implemented; template generation works fully offline.
+- No PDF assignment file was present in the repository, so the independent verification used the supplied assignment prompt and existing contract.
+- Public Vercel/Render deployment requires hosting credentials and must replace the placeholder rewrite destination.
+- Browser automation evidence was captured locally; no public deployed URL was verified.
+- Registration forms are previews and do not collect real student data.
+
+## What to build next
+
+- Implement a provider-backed LLM adapter with structured output and fallback disclosure.
+- Add automated end-to-end Playwright tests to the repository CI pipeline.
+- Add PostgreSQL migration and deployment smoke tests.
+- Add refresh-token rotation and stricter per-route origin policies for multi-domain production.
+
+## AI tool usage disclosure
+
+- Lovable was used to generate and maintain the initial React/TypeScript application.
+- GitHub Copilot was used to implement and verify the backend, frontend integration, tests and deployment artifacts.
+- ChatGPT was not used in this repository implementation session.

@@ -8,6 +8,7 @@ test_db.close()
 os.environ["DATABASE_URL"] = f"sqlite:///{test_db.name}"
 os.environ["JWT_SECRET"] = "test-only-secret"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
+os.environ["TESTING"] = "true"
 
 from fastapi.testclient import TestClient
 from backend.app.database import Base, engine, SessionLocal

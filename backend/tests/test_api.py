@@ -108,9 +108,23 @@ def test_google_headline_boundaries(marketing, campaign):
     ok = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
         "headline": "A" * 30, "description": "D" * 90, "call_to_action": "Register"}})
     assert ok.status_code == 200
-    bad = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
-        "headline": "A" * 31, "description": "D" * 91, "call_to_action": "Register"}})
-    assert bad.status_code == 200
+    approved = marketing.post(f"/api/v1/assets/{ok.json()['id']}/approve",
+                              json={"confirmed": True, "expected_version": ok.json()["version"]})
+    assert approved.status_code == 200
+
+    bad_headline = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
+        "headline": "A" * 31, "description": "D" * 90, "call_to_action": "Register"}})
+    assert bad_headline.status_code == 200
+    blocked = marketing.post(f"/api/v1/assets/{google['id']}/approve",
+                             json={"confirmed": True, "expected_version": bad_headline.json()["version"]})
+    assert blocked.status_code == 422
+
+    bad_description = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
+        "headline": "A" * 30, "description": "D" * 91, "call_to_action": "Register"}})
+    assert bad_description.status_code == 200
+    blocked = marketing.post(f"/api/v1/assets/{google['id']}/approve",
+                             json={"confirmed": True, "expected_version": bad_description.json()["version"]})
+    assert blocked.status_code == 422
 
 
 def test_admission_guarantee_rejected(marketing, campaign):
@@ -119,6 +133,17 @@ def test_admission_guarantee_rejected(marketing, campaign):
     google = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
         "headline": "Guaranteed admission", "description": "Join us", "call_to_action": "Register"}}).json()
     r = marketing.post(f"/api/v1/assets/{google['id']}/approve", json={"confirmed": True, "expected_version": google["version"]})
+    assert r.status_code == 422
+
+
+def test_outcome_guarantee_rejected(marketing, campaign):
+    c = plan_and_generate(marketing, campaign)
+    google = next(a for a in c["assets"] if a["channel"] == "Google Search")
+    edited = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
+        "headline": "Career outcomes", "description": "Guaranteed employment after graduation",
+        "call_to_action": "Register"}}).json()
+    r = marketing.post(f"/api/v1/assets/{google['id']}/approve",
+                       json={"confirmed": True, "expected_version": edited["version"]})
     assert r.status_code == 422
 
 
@@ -175,23 +200,26 @@ def approve_all(marketing, campaign):
 
 def test_launch_unapproved_rejected(marketing, campaign):
     plan_and_generate(marketing, campaign)
+    current = marketing.get(f"/api/v1/campaigns/{campaign['id']}").json()
     r = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch",
-                       json={"confirmed": True, "expected_revision": campaign["revision"], "idempotency_key": "launch-1"})
+                       json={"confirmed": True, "expected_revision": current["revision"], "idempotency_key": "launch-1"})
     assert r.status_code == 422
 
 
 def test_launch_without_confirmation(marketing, campaign):
     plan_and_generate(marketing, campaign)
     approve_all(marketing, campaign)
+    current = marketing.get(f"/api/v1/campaigns/{campaign['id']}").json()
     r = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch",
-                       json={"confirmed": False, "expected_revision": 1, "idempotency_key": "launch-2"})
+                       json={"confirmed": False, "expected_revision": current["revision"], "idempotency_key": "launch-2"})
     assert r.status_code == 422
 
 
 def test_successful_launch_and_duplicate(marketing, campaign):
     plan_and_generate(marketing, campaign)
     approve_all(marketing, campaign)
-    body = {"confirmed": True, "expected_revision": 1, "idempotency_key": "launch-3"}
+    current = marketing.get(f"/api/v1/campaigns/{campaign['id']}").json()
+    body = {"confirmed": True, "expected_revision": current["revision"], "idempotency_key": "launch-3"}
     first = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch", json=body)
     assert first.status_code == 200
     assert first.json()["status"] == "LAUNCHED"
@@ -213,3 +241,19 @@ def test_persistence_across_sessions(client):
     created = client.post("/api/v1/campaigns", json=brief()).json()
     new_client = client.__class__(client.app)
     assert new_client.get("/api/v1/campaigns").status_code == 401
+
+
+def test_brief_edit_invalidates_downstream_plan(marketing, campaign):
+    plan_and_generate(marketing, campaign)
+    brief = marketing.get(f"/api/v1/campaigns/{campaign['id']}").json()
+    updated = marketing.patch(f"/api/v1/campaigns/{campaign['id']}",
+                              json={**brief, "event_time": "18:30"})
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "DRAFT"
+    assert updated.json()["recommendations"] == []
+    assert updated.json()["assets"] == []
+
+
+def test_offline_template_generation_without_api_key(marketing, campaign):
+    c = plan_and_generate(marketing, campaign)
+    assert c["assets"]
