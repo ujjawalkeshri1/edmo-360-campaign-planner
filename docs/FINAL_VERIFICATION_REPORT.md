@@ -4,7 +4,7 @@ Verification date: 2026-12-29
 
 ## Verdict: not ready for final submission
 
-The public services are reachable, and the local workflow and regression suites passed as described below. The local corrections have **not** been deployed or verified against PostgreSQL. Phrase-based claim detection is incomplete, and the complete production workflow was not rerun. HTTP availability alone is not proof of production readiness.
+The public services are reachable, and the local workflow and regression suites passed as described below. The local corrections passed isolated PostgreSQL verification but have **not** been deployed. Phrase-based claim detection is incomplete, and the complete production workflow was not rerun. HTTP availability alone is not proof of production readiness.
 
 ## Requirement coverage
 
@@ -55,7 +55,9 @@ The private matrix groups the mandatory requirements into 15 audit categories: 1
 | `pip-audit -r backend\requirements.txt` | No known vulnerabilities reported for resolved requirements.                                                                                         |
 | Docker build/container imports          | NOT TESTED: Docker unavailable.                                                                                                                      |
 | SQLite migrations                       | Fresh upgrade through `20261229_0003`, upgrade with existing audit data, foreign-key checks and guarded downgrade tested on isolated databases.      |
-| PostgreSQL/Neon migrations              | NOT TESTED: no disposable PostgreSQL service or credentials were available.                                                                          |
+| PostgreSQL/Neon migrations              | PASS on isolated test branch: verified the branch identity from PostgreSQL, upgraded 0002 to 0003 and repeated the upgrade, preserved synthetic audit references and original user/workspace data, and enforced the asset foreign key. Fresh initialization and API integration also passed in a separate disposable database. |
+
+The PostgreSQL run used a Neon branch identified by its server-reported branch ID, not production. Before upgrade, the branch contained no campaign, asset or audit rows, so a synthetic historical asset and audit record were inserted to test the backfill. A fresh database exercised registration, campaign planning, asset approval and invalidation, compliance, consent, launch, duplicate prevention, audit preservation and workspace isolation; it was removed after success. An earlier fresh database was retained after a verification-script request omitted the required launch revision. No application defect was established by that failed test; the corrected request passed.
 
 ## Browser and API verification
 
@@ -74,7 +76,7 @@ The private matrix groups the mandatory requirements into 15 audit categories: 1
 
 ### Public deployment
 
-- Frontend, backend `/health` and `/docs`: HTTP 200.
+- Frontend, backend `/health` and `/docs`: HTTP 200. A subsequent health check initially returned 502, then returned 200 after the docs request completed; the cause of the initial 502 was not verified.
 - Marketing demo login and dashboard: PASS.
 - Marketing logout redirected to login; subsequent `/auth/me` returned 401 and direct campaign navigation redirected to login: PASS.
 - Admissions demo login showed the restricted page; direct campaign, audit and launch requests returned 403: PASS.
@@ -93,7 +95,7 @@ The private matrix groups the mandatory requirements into 15 audit categories: 1
 
 ## Required next actions
 
-1. Provide access to a **disposable PostgreSQL database**, separately from production, without posting credentials in chat. Test migration `20261229_0003` with representative preexisting data and the foreign-key workflow. Review the migration and confirm a production backup and current revision.
+1. Confirm production recovery options and current revision without modifying production data. PostgreSQL migration and integration tests passed on an isolated test branch, but production recovery and revision have not been independently verified.
 2. Review the local commit and any subsequent changes, rerun affected checks, and push only approved files. Do not include local assignment files or secrets.
 3. Monitor the resulting Render and Vercel deployments, inspect migration logs and deployment revisions, then repeat health, authentication and the complete synthetic production workflow.
 4. Decide whether deterministic phrase matching with human review meets the intended use; it cannot guarantee detection of every prohibited paraphrase.

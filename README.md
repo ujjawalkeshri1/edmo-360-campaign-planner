@@ -128,9 +128,9 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 
 ## Render deployment verification
 
-Render startup runs Alembic before Uvicorn; PostgreSQL URLs are normalized to psycopg 3. The new audit-reference migration was tested with an isolated SQLite database, including existing records and foreign keys, but **not** against PostgreSQL or Neon. Docker was unavailable. The live health endpoint returned HTTP 200, but the latest Render deployment ID, revision, migration logs and settings were not independently accessible.
+Render startup runs Alembic before Uvicorn; PostgreSQL URLs are normalized to psycopg 3. The audit-reference migration passed an upgrade and repeated upgrade on an isolated Neon PostgreSQL test branch, including a synthetic historical audit reference and foreign-key enforcement. A separate fresh PostgreSQL database also passed initialization and the API workflow. Docker was unavailable. The live health endpoint returned HTTP 200 after an initial 502 of unverified cause, but the latest Render deployment ID, revision, migration logs and settings were not independently accessible.
 
-Before deploying the pending changes, test migration `20261229_0003` against a disposable PostgreSQL database with representative data, and verify the production backup and current revision without modifying production data. Review the migration and its guarded downgrade. Check `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and appropriate `COOKIE_SAMESITE` in Render without exposing values. Do not apply the blueprint blindly: it can provision a separate database.
+Before deploying the pending changes, confirm production recovery options and the current database revision without modifying production data. Review the migration and its guarded downgrade. Check `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and appropriate `COOKIE_SAMESITE` in Render without exposing values. Do not apply the blueprint blindly: it can provision a separate database.
 
 After deployment, inspect Render and Vercel status and logs; verify health, API docs, authentication, and a synthetic end-to-end workflow. See [the verification report](docs/FINAL_VERIFICATION_REPORT.md).
 
