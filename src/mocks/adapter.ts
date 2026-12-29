@@ -24,7 +24,7 @@ export const exampleBrief: Brief = {
   event_type: "Webinar",
   program: "Online MBA",
   event_title: "Discover your future: Online MBA",
-  event_date: "2027-01-14",
+  event_date: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
   event_time: "17:00",
   time_zone: "America/New_York",
   target_audience: "Working professionals looking to advance their careers",

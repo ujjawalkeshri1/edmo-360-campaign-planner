@@ -131,6 +131,7 @@ class AuditLog(Base):
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
     asset_id: Mapped[str | None] = mapped_column(ForeignKey("assets.id"), nullable=True)
+    asset_reference: Mapped[str | None] = mapped_column(String(36), nullable=True)
     actor_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     actor_email: Mapped[str] = mapped_column(String(255))
     actor_role: Mapped[str] = mapped_column(String(20))

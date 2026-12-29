@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog, StatusBadge, EmptyState } from "@/components/common";
 import { ChannelIcon } from "@/features/strategy";
-import { validateAsset, dateLabel } from "@/features/rules";
+import { validateAsset, dateLabel, characterCount } from "@/features/rules";
 import { useWorkspace } from "@/features/workspace";
 import { api } from "@/services/api";
 import type { Asset, Campaign } from "@/types/campaign";
@@ -286,10 +286,12 @@ function AssetEditor({
                 {asset.channel === "Google Search" && ["headline", "description"].includes(f) && (
                   <small
                     className={
-                      (content[f] ?? "").length > (f === "headline" ? 30 : 90) ? "field-error" : ""
+                      characterCount(content[f] ?? "") > (f === "headline" ? 30 : 90)
+                        ? "field-error"
+                        : ""
                     }
                   >
-                    {(content[f] ?? "").length} / {f === "headline" ? 30 : 90} characters
+                    {characterCount(content[f] ?? "")} / {f === "headline" ? 30 : 90} characters
                   </small>
                 )}
               </div>

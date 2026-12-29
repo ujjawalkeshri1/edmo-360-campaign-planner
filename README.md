@@ -8,15 +8,16 @@ React 19, strict TypeScript, Vite, Tailwind v4, shadcn/ui, Lucide, TanStack Quer
 
 ## Setup in five commands or fewer
 
-```sh
-python -m pip install -r backend/requirements.txt
-cd backend && python -m uvicorn app.main:app --reload
-cd .. && npm install
-npm run dev
-npm test
+Windows PowerShell, from the repository root (Python 3.12 or 3.11 and Node.js required):
+
+```powershell
+.\scripts\setup.ps1
+.\scripts\start-dev.ps1
 ```
 
-For a reproducible Windows setup, use `scripts/setup.ps1`, `scripts/start-dev.ps1`, and `scripts/test-all.ps1`.
+The second command migrates the local SQLite database before starting both services. The frontend is at `http://localhost:8080` and the API at `http://localhost:8000`. To migrate manually, change into `backend` and run `python -m alembic upgrade head` before starting the API. Back up existing databases before upgrading.
+
+Run `python -m pytest backend\tests -q`, `npm test`, `npx tsc --noEmit`, `npm run lint`, and `npm run build` for verification.
 
 ## Workspace and multi-tenancy
 
@@ -30,7 +31,7 @@ The Lovable preview runs on port 8080. Standard local Vite port follows your con
 - `VITE_USE_MOCK_API=true`: isolated fictional demo adapter. Demo state persists in this browser under `edmo360-demo-v1`; sign in intentionally with a demo account. Remove that browser storage entry to reset demo data.
 - `VITE_USE_MOCK_API=false`: real API only. Development defaults to demo mode if unset; production defaults to real mode if unset. No silent fallback on errors. You may deliberately publish a demo with explicit `true`, but it is NOT a production-connected backend.
 - `.env.example` explicitly sets false. No keys or credentials are required by the frontend other than the user's session.
-- This repository ships `.env` with `VITE_USE_MOCK_API=false` for production-style real-API verification. Set `VITE_USE_MOCK_API=true` only when intentionally publishing or testing the isolated fictional demo.
+- `.env` files are ignored and are not shipped. The setup script copies `.env.example` to `.env.local` when possible. Set `VITE_USE_MOCK_API=true` only for an intentional isolated fictional demo.
 
 Demo-only credentials: Marketing `marketing@example.edu` / `MarketingDemo123!`; Admissions `admissions@example.edu` / `AdmissionsDemo123!`. Admissions cannot access the campaign workspace. Browser demo roles are not secure and are never used in real API mode.
 
@@ -55,7 +56,7 @@ Shared components: AppShell, PageHeading, StatusBadge, CampaignTable, Stepper, B
 
 ## Connect FastAPI
 
-1. Implement every mandatory endpoint and matching expanded responses in the API contract, including cookie sessions, server-side Marketing checks, compliance, transactional audit writes, and launch readiness. No Supabase/Firebase/Lovable Cloud is used.
+1. Use the included FastAPI service and the endpoints in the API contract. No Supabase/Firebase/Lovable Cloud is used.
 2. Configure CORS for the exact local/preview/published frontend origin with credentials, and appropriate secure cookies/CSRF handling. Verify your cookie configuration on the published domain.
 3. Set `VITE_API_BASE_URL` to your HTTPS FastAPI service address including `/api/v1` and `VITE_USE_MOCK_API=false`. A published browser's localhost is that visitor's own machine, not your development computer.
 4. Restart your local development process after environment changes; rebuild/re-publish for production changes.
@@ -69,13 +70,13 @@ Repository: https://github.com/ujjawalkeshri1/edmo-360-campaign-planner
 
 Verified branch: `main`
 
-Verified final implementation commit: `1e77dd9f3eda885e427441d103f812373fdbe3c2`
+GitHub reported Vercel success for commit `3bae49608027178cd7a6dc50ade453c6f363cae7`. The active backend revision was not independently verified, and the local changes described in the verification report have not been deployed by this audit.
 
 The assignment PDFs are intentionally excluded from Git.
 
 ## Checks
 
-Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, launch gating, duplicate launch, and HTTP/network error handling. See `src/test`. Browser verification and production-build results are recorded in `docs/VERIFICATION.md` after execution.
+Rule/API tests cover brief validation, floor-based selected-budget calculations, overflow, Google limits, prohibited guarantees, unchecked consent, Marketing-only access, approval rendering/reset, saved drafts, launch gating, duplicate launch, and HTTP/network error handling. The latest local verification found 62 backend and 47 frontend tests passing, TypeScript and build passing, and lint passing with eight warnings. See [the final verification report](docs/FINAL_VERIFICATION_REPORT.md) for scope and limitations.
 
 ## Architecture
 
@@ -110,7 +111,7 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 - Organic and email allocations are illustrative execution or promotion costs, not media-spend claims.
 - Shortfall warnings do not block approval.
 - Google headlines are limited to 30 characters and descriptions to 90.
-- Prohibited claims are blocked with deterministic phrase matching, documented as a prototype guardrail.
+- Prohibited claims are checked with deterministic phrase matching. This prototype guardrail cannot recognize every paraphrase and requires human review.
 - Asset approval binds to the exact asset version.
 - Launches are simulated and create no real advertising activity.
 
@@ -118,20 +119,20 @@ Core tables are `users`, `campaigns`, `campaign_recommendations`, `assets`, `aud
 
 - The optional LLM provider adapter is not implemented; template generation works fully offline.
 - The original assignment PDF and HR/job PDF are stored locally under `assignment/` and are excluded from Git.
-- Public Vercel/Render deployment requires hosting credentials and must replace the placeholder rewrite destination.
-- Browser automation evidence was captured locally; no public deployed URL was verified.
+- The public [frontend](https://edmo-360-campaign-planner-tan.vercel.app), backend [health](https://edmo-360-backend.onrender.com/health), and [API docs](https://edmo-360-backend.onrender.com/docs) responded during the latest check. The pending local changes are not yet production-verified.
+- `vercel.json` contains an unused placeholder rewrite; the observed deployed frontend communicates directly with the backend. Do not rely on that rewrite without configuring and testing it.
+- Cross-site cookies may be blocked by browser privacy settings; no same-origin proxy has been verified.
+- Phrase-based compliance checks are not complete natural-language safety screening. Existing launch records created before the snapshot correction may not contain every asset reference.
 - Registration forms are previews and do not collect real student data.
 - The backend seeds publicly documented demo accounts even in production. Do not use it for real data until demo access and other production security controls are addressed.
 
 ## Render deployment verification
 
-The Render backend startup runs Alembic before Uvicorn. The image sets the Python import path and forwards shutdown signals to Uvicorn; PostgreSQL URLs are normalized to the installed psycopg 3 driver. Migrations and startup were tested with an isolated SQLite database with foreign keys enforced, **not** against PostgreSQL or Neon. Docker was unavailable during verification.
+Render startup runs Alembic before Uvicorn; PostgreSQL URLs are normalized to psycopg 3. The new audit-reference migration was tested with an isolated SQLite database, including existing records and foreign keys, but **not** against PostgreSQL or Neon. Docker was unavailable. The live health endpoint returned HTTP 200, but the latest Render deployment ID, revision, migration logs and settings were not independently accessible.
 
-The reported Render deployment `dep-dcprjq2jnfac73fle5p0` failed at the Alembic import step; a successful replacement deployment has not been verified. See [the verification report](docs/FINAL_VERIFICATION_REPORT.md) for current evidence and limitations.
+Before deploying the pending changes, test migration `20261229_0003` against a disposable PostgreSQL database with representative data, and verify the production backup and current revision without modifying production data. Review the migration and its guarded downgrade. Check `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and appropriate `COOKIE_SAMESITE` in Render without exposing values. Do not apply the blueprint blindly: it can provision a separate database.
 
-A separate PostgreSQL migration test and confirmation of the existing Neon database's migration revision and backup remain necessary; do not change or reset that database for testing. In the Render service settings, verify `ENVIRONMENT=production`, a strong `JWT_SECRET`, exact `CORS_ORIGINS`, `COOKIE_SECURE=true`, and an appropriate `COOKIE_SAMESITE`; do not commit credentials. The blueprint may create a separate database and should not be applied blindly to the existing service.
-
-After an authorized deployment, inspect the new deployment logs and migration result, then verify `https://edmo-360-backend.onrender.com/health` and `/docs`. Configure and rebuild the frontend with its real HTTPS API URL and `VITE_USE_MOCK_API=false`; the Vercel rewrite in this repository is still a placeholder. Verify authentication, cookies and the full workflow on the published frontend before calling the deployment complete.
+After deployment, inspect Render and Vercel status and logs; verify health, API docs, authentication, and a synthetic end-to-end workflow. See [the verification report](docs/FINAL_VERIFICATION_REPORT.md).
 
 ## What to build next
 

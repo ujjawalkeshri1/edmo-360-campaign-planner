@@ -3,28 +3,30 @@ from typing import Iterable
 
 
 GUARANTEE_PATTERNS = [
-    r"\bguaranteed\s+(?:admission|acceptance|job\s+placement|employment|salary|career\s+outcomes)\b",
-    r"\b100%\s+(?:acceptance|placement|employment|admission)\b",
-    r"\byou\s+will\s+be\s+admitted\b",
-    r"\bguarantees?\s+(?:admission|acceptance)\b",
+    r"\bguaranteed\s+(?:admission|acceptance|(?:a\s+)?job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b",
+    r"\b100%\s+(?:acceptance|placement|employment|admission|job\s+placement)\b",
+    r"\byou\s+will\s+be\s+(?:admitted|accepted)\b",
+    r"\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+)?(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b",
+    r"\b(?:admission|acceptance|job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+)?(?:guaranteed|assured|promised)\b",
+    r"\byou\s+will\s+(?:get|receive|secure)\s+(?:a\s+)?(?:admission|acceptance|job|employment)\b",
 ]
 
 
 class ComplianceService:
     def validate_asset(self, asset_type: str, channel: str | None, content: dict) -> list[dict]:
         violations = []
-        normalized = " ".join(str(value) for value in content.values())
-        for pattern in GUARANTEE_PATTERNS:
-            if re.search(pattern, normalized, flags=re.IGNORECASE):
-                if re.search(r"\b(?:not|isn't|doesn't)\s+(?:guaranteed|promise)", normalized, flags=re.IGNORECASE):
-                    continue
-                violations.append({
-                    "rule_code": "PROHIBITED_CLAIM",
-                    "field": "*",
-                    "message": "Copy must not promise admission or employment outcomes.",
-                    "severity": "blocking",
-                })
-                break
+        text = " ".join(str(value) for value in content.values())
+        matches = (match for pattern in GUARANTEE_PATTERNS
+                   for match in re.finditer(pattern, text, flags=re.IGNORECASE))
+        if any(not re.search(r"\b(?:no|not|never|isn't|doesn't)\s+$",
+                             text[:match.start()], flags=re.IGNORECASE)
+               for match in matches):
+            violations.append({
+                "rule_code": "PROHIBITED_CLAIM",
+                "field": "*",
+                "message": "Copy must not promise admission or employment outcomes.",
+                "severity": "blocking",
+            })
 
         if channel == "Google Search":
             headline = str(content.get("headline", ""))
@@ -52,7 +54,8 @@ def compliance_checks(asset_type: str, channel: str | None, content: dict) -> li
     if channel == "Google Search":
         names += [("Headline length", "GOOGLE_HEADLINE_LENGTH"), ("Description length", "GOOGLE_DESCRIPTION_LENGTH")]
     if asset_type == "REGISTRATION_FORM":
-        names += [("Explicit email consent", "EMAIL_CONSENT_REQUIRED")]
+        names += [("Explicit email consent", "EMAIL_CONSENT_REQUIRED"),
+                  ("Email consent not preselected", "EMAIL_CONSENT_PRESELECTED")]
     names += [("No prohibited guarantees", "PROHIBITED_CLAIM")]
     codes = {v["rule_code"] for v in violations}
     return [{"name": name, "passed": code not in codes,

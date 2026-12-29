@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta, timezone
 import jwt
+import pytest
 
 from .conftest import brief
 from backend.app import main
+from backend.app.models import LaunchRecord
 from backend.app.security import JWT_SECRET
 
 
@@ -156,6 +158,18 @@ def test_google_headline_boundaries(marketing, campaign):
     assert blocked.status_code == 422
 
 
+def test_google_unicode_boundaries(marketing, campaign):
+    c = plan_and_generate(marketing, campaign)
+    google = next(a for a in c["assets"] if a["channel"] == "Google Search")
+    symbol = "\U0001f680"
+    edited = marketing.patch(f"/api/v1/assets/{google['id']}", json={"content": {
+        "headline": symbol * 30, "description": symbol * 90
+    }}).json()
+    result = marketing.post(f"/api/v1/assets/{google['id']}/approve",
+                            json={"confirmed": True, "expected_version": edited["version"]})
+    assert result.status_code == 200
+
+
 def test_admission_guarantee_rejected(marketing, campaign):
     c = plan_and_generate(marketing, campaign)
     google = next(a for a in c["assets"] if a["channel"] == "Google Search")
@@ -176,6 +190,36 @@ def test_outcome_guarantee_rejected(marketing, campaign):
     assert r.status_code == 422
 
 
+@pytest.mark.parametrize("content", [
+    {"body": "Admission is not guaranteed. Guaranteed employment after graduation."},
+    {"headline": "Admission is not guaranteed", "body": "Guaranteed employment after graduation."},
+    {"headline": "Guaranteed", "body": "admission"},
+    {"body": "We guarantee you a job."},
+    {"body": "Admission is guaranteed."},
+    {"body": "Admission is assured."},
+    {"body": "We promise you a job."},
+    {"body": "You will get a job after graduation."},
+])
+def test_disclaimers_do_not_hide_prohibited_claims(marketing, campaign, content):
+    c = plan_and_generate(marketing, campaign)
+    ad = next(a for a in c["assets"] if a["channel"] == "Meta Ads")
+    edited = marketing.patch(f"/api/v1/assets/{ad['id']}", json={"content": content}).json()
+    result = marketing.post(f"/api/v1/assets/{ad['id']}/approve",
+                            json={"confirmed": True, "expected_version": edited["version"]})
+    assert result.status_code == 422
+
+
+def test_negated_guarantee_is_not_a_promise(marketing, campaign):
+    c = plan_and_generate(marketing, campaign)
+    ad = next(a for a in c["assets"] if a["channel"] == "Meta Ads")
+    edited = marketing.patch(f"/api/v1/assets/{ad['id']}", json={"content": {
+        "body": "There is no guaranteed admission."
+    }}).json()
+    result = marketing.post(f"/api/v1/assets/{ad['id']}/approve",
+                            json={"confirmed": True, "expected_version": edited["version"]})
+    assert result.status_code == 200
+
+
 def test_missing_email_consent_rejected(marketing, campaign):
     c = plan_and_generate(marketing, campaign)
     form = next(a for a in c["assets"] if a["asset_type"] == "REGISTRATION_FORM")
@@ -183,6 +227,18 @@ def test_missing_email_consent_rejected(marketing, campaign):
         "email_consent": "false", "consent_default": "false"}}).json()
     r = marketing.post(f"/api/v1/assets/{form['id']}/approve", json={"confirmed": True, "expected_version": form["version"]})
     assert r.status_code == 422
+
+
+def test_preselected_consent_is_reported_and_rejected(marketing, campaign):
+    c = plan_and_generate(marketing, campaign)
+    form = next(a for a in c["assets"] if a["asset_type"] == "REGISTRATION_FORM")
+    edited = marketing.patch(f"/api/v1/assets/{form['id']}", json={"content": {
+        "email_consent": "true", "consent_default": "true"
+    }}).json()
+    assert any(not check["passed"] for check in edited["compliance"])
+    result = marketing.post(f"/api/v1/assets/{form['id']}/approve",
+                            json={"confirmed": True, "expected_version": edited["version"]})
+    assert result.status_code == 422
 
 
 def test_valid_asset_approval(marketing, campaign):
@@ -209,6 +265,26 @@ def test_asset_regeneration_invalidates_approval(marketing, campaign):
     regenerated = marketing.post(f"/api/v1/assets/{form['id']}/regenerate").json()
     assert regenerated["status"] == "DRAFT"
     assert regenerated["version"] == 2
+
+
+@pytest.mark.parametrize("operation", ["brief", "recommendations", "regenerate"])
+def test_plan_changes_preserve_asset_audit_records(marketing, campaign, operation):
+    c = plan_and_generate(marketing, campaign)
+    ad = next(a for a in c["assets"] if a["channel"] == "Meta Ads")
+    assert marketing.post(f"/api/v1/assets/{ad['id']}/approve",
+                          json={"confirmed": True, "expected_version": ad["version"]}).status_code == 200
+    if operation == "brief":
+        response = marketing.patch(f"/api/v1/campaigns/{campaign['id']}",
+                                   json=brief(event_title="Updated event title"))
+    elif operation == "recommendations":
+        response = marketing.patch(f"/api/v1/campaigns/{campaign['id']}/recommendations",
+                                   json={"recommendations": c["recommendations"]})
+    else:
+        response = marketing.post(f"/api/v1/campaigns/{campaign['id']}/recommendations/generate")
+    assert response.status_code == 200
+    assert response.json()["assets"] == []
+    events = marketing.get(f"/api/v1/campaigns/{campaign['id']}/audit").json()
+    assert any(event["action"] == "ASSET_APPROVED" and event["asset"] == ad["id"] for event in events)
 
 
 def test_stale_approval_rejected(marketing, campaign):
@@ -244,7 +320,7 @@ def test_launch_without_confirmation(marketing, campaign):
     assert r.status_code == 422
 
 
-def test_successful_launch_and_duplicate(marketing, campaign):
+def test_successful_launch_and_duplicate(marketing, campaign, db):
     plan_and_generate(marketing, campaign)
     approve_all(marketing, campaign)
     current = marketing.get(f"/api/v1/campaigns/{campaign['id']}").json()
@@ -252,6 +328,8 @@ def test_successful_launch_and_duplicate(marketing, campaign):
     first = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch", json=body)
     assert first.status_code == 200
     assert first.json()["status"] == "LAUNCHED"
+    record = db.query(LaunchRecord).filter_by(campaign_id=campaign["id"]).one()
+    assert record.asset_version_snapshot == {asset["id"]: asset["version"] for asset in current["assets"]}
     second = marketing.post(f"/api/v1/campaigns/{campaign['id']}/launch", json=body)
     assert second.status_code == 200
 

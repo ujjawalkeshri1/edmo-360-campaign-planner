@@ -61,6 +61,10 @@ if os.environ["EXISTING_OWNER"] == "True":
                           "event_datetime, timezone, audience, registration_goal, paid_budget, status, created_at, updated_at, revision) "
                           "VALUES ('campaign', 'workspace', 'owner', 'Institution', 'Webinar', 'Program', 'Existing campaign', "
                           "CURRENT_TIMESTAMP, 'UTC', 'Audience', 1, 100, 'DRAFT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)"))
+        conn.execute(text("INSERT INTO assets (id, campaign_id, asset_type, channel, content, status, version, created_at, updated_at) "
+                          "VALUES ('asset', 'campaign', 'AD', 'Meta Ads', '{}', 'DRAFT', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        conn.execute(text("INSERT INTO audit_logs (id, workspace_id, campaign_id, asset_id, actor_id, actor_email, actor_role, action, details, created_at) "
+                          "VALUES ('audit', 'workspace', 'campaign', 'asset', 'owner', 'existing@example.edu', 'MARKETING', 'ASSET_EDITED', 'Edited', CURRENT_TIMESTAMP)"))
 command.upgrade(config, "head")
 from fastapi.testclient import TestClient
 from app.main import app
@@ -71,10 +75,21 @@ with TestClient(app) as client:
     }).status_code == 200
 with engine.connect() as conn:
     assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
-    assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261229_0002"
+    assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261229_0003"
     if os.environ["EXISTING_OWNER"] == "True":
         assert conn.execute(text("SELECT id FROM users WHERE email = 'existing@example.edu'")).scalar_one() == "owner"
         assert conn.execute(text("SELECT workspace_id FROM campaigns WHERE id = 'campaign'")).scalar_one() == "workspace"
+        assert conn.execute(text("SELECT asset_reference FROM audit_logs WHERE id = 'audit'")).scalar_one() == "asset"
+if os.environ["EXISTING_OWNER"] == "True":
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE audit_logs SET asset_id = NULL WHERE id = 'audit'"))
+        conn.execute(text("DELETE FROM assets WHERE id = 'asset'"))
+    try:
+        command.downgrade(config, "20261229_0002")
+    except RuntimeError as exc:
+        assert "preserved audit references" in str(exc)
+    else:
+        raise AssertionError("Downgrade discarded an audit reference")
 """
     result = subprocess.run(
         [sys.executable, "-c", script], cwd=backend_dir, env=env, capture_output=True, text=True

@@ -164,7 +164,20 @@ async def csrf_origin_middleware(request: Request, call_next):
 
 def audit(db: Session, campaign: Campaign, user: User, action: str, details: str, asset_id: str | None = None):
     db.add(AuditLog(workspace_id=campaign.workspace_id, campaign_id=campaign.id, asset_id=asset_id, actor_id=user.id,
-                    actor_email=user.email, actor_role=user.role, action=action, details=details))
+                    asset_reference=asset_id, actor_email=user.email, actor_role=user.role, action=action, details=details))
+
+
+def discard_assets(db: Session, campaign: Campaign):
+    assets = list(campaign.assets)
+    if not assets:
+        return
+    asset_ids = [asset.id for asset in assets]
+    db.query(AuditLog).filter(AuditLog.asset_id.in_(asset_ids)).update(
+        {AuditLog.asset_id: None}, synchronize_session=False,
+    )
+    for asset in assets:
+        db.delete(asset)
+    db.flush()
 
 
 def user_json(user: User):
@@ -212,7 +225,7 @@ def audit_json(a: AuditLog):
     campaign = a.campaign_id
     return {"id": a.id, "timestamp": a.created_at.isoformat(), "user": a.actor_email,
             "role": a.actor_role, "action": a.action, "campaign_id": campaign,
-            "workspace_id": a.workspace_id, "campaign": "", "asset": a.asset_id, "details": a.details}
+            "workspace_id": a.workspace_id, "campaign": "", "asset": a.asset_reference or a.asset_id, "details": a.details}
 
 
 def parse_brief(req: BriefRequest):
@@ -497,10 +510,9 @@ def update_campaign(campaign_id: str, req: BriefRequest, db: Session = Depends(g
     c.updated_at = utcnow()
     c.revision += 1
     if changed_plan:
+        discard_assets(db, c)
         for r in c.recommendations:
             db.delete(r)
-        for a in c.assets:
-            db.delete(a)
         c.status = "DRAFT"
         c.plan_approved_at = None
     audit(db, c, user, "BRIEF_EDITED", "Event brief updated.")
@@ -517,12 +529,11 @@ def generate_recommendations(campaign_id: str, db: Session = Depends(get_db), us
         raise HTTPException(404, "Campaign not found")
     if c.status == "LAUNCHED":
         raise HTTPException(409, "Launched campaigns cannot be edited")
+    discard_assets(db, c)
     if c.recommendations:
         for r in c.recommendations:
             db.delete(r)
         db.flush()
-    for a in c.assets:
-        db.delete(a)
     c.plan_approved_at = None
     c.revision += 1
     budget = Decimal(str(c.paid_budget))
@@ -588,8 +599,7 @@ def update_recommendations(campaign_id: str, req: RecommendationsRequest, db: Se
     c.plan_approved_at = None
     c.revision += 1
     c.updated_at = utcnow()
-    for a in c.assets:
-        db.delete(a)
+    discard_assets(db, c)
     audit(db, c, user, "RECOMMENDATIONS_EDITED", "Channel recommendations and budgets were updated.")
     db.commit()
     db.refresh(c)
@@ -821,7 +831,7 @@ def launch_campaign(campaign_id: str, req: LaunchRequest | None = None,
     total_budget = sum(Decimal(str(r.allocated_budget)) for r in selected)
     estimates = sum(int(r.allocated_budget // r.cost_per_registration) for r in selected)
     channels = [r.channel for r in selected]
-    versions = {a.channel or a.asset_type: a.approved_version for a in c.assets if a.status == "APPROVED"}
+    versions = {a.id: a.approved_version for a in c.assets if a.status == "APPROVED"}
     launched_at = utcnow()
     record = LaunchRecord(workspace_id=c.workspace_id, campaign_id=c.id, launched_by=user.id, launched_at=launched_at,
                           channel_snapshot=channels, asset_version_snapshot=versions,

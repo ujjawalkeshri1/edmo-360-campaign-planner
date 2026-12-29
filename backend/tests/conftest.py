@@ -1,5 +1,6 @@
 import os
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
 
@@ -11,9 +12,15 @@ os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["TESTING"] = "true"
 
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from backend.app.database import Base, engine, SessionLocal
 from backend.app.main import app
 from backend.app.models import User
+
+
+@event.listens_for(engine, "connect")
+def enable_sqlite_foreign_keys(connection, _):
+    connection.execute("PRAGMA foreign_keys=ON")
 
 
 @pytest.fixture
@@ -52,7 +59,7 @@ def brief(**overrides):
         "event_type": "Webinar",
         "program": "Online MBA",
         "event_title": "Discover your future: Online MBA",
-        "event_date": "2027-01-14",
+        "event_date": (datetime.now(timezone.utc) + timedelta(days=60)).date().isoformat(),
         "event_time": "17:00",
         "time_zone": "America/New_York",
         "target_audience": "Working professionals looking to advance their careers",

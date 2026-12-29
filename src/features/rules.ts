@@ -34,19 +34,38 @@ export const statusLabels: Record<Campaign["status"], string> = {
   READY_TO_LAUNCH: "Ready to launch",
   LAUNCHED: "Launched",
 };
+function hasClaim(content: Record<string, string>, patterns: RegExp[]) {
+  const text = Object.values(content).join(" ");
+  return patterns.some((pattern) =>
+    Array.from(text.matchAll(pattern)).some(
+      (match) => !/\b(?:no|not|never|isn't|doesn't)\s+$/i.test(text.slice(0, match.index)),
+    ),
+  );
+}
+export const characterCount = (value: string) => Array.from(value).length;
 export function validateAsset(asset: Asset) {
-  const text = Object.values(asset.content).join(" ");
   const checks = [
     {
       name: "No admission guarantees",
-      passed: !/guaranteed\s+admission|admission\s+guaranteed/i.test(text),
+      passed: !hasClaim(asset.content, [
+        /\bguaranteed\s+(?:admission|acceptance)\b/gi,
+        /\b100%\s+(?:admission|acceptance)\b/gi,
+        /\byou\s+will\s+be\s+(?:admitted|accepted)\b/gi,
+        /\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:admission|acceptance)\b/gi,
+        /\b(?:admission|acceptance)\s+(?:is\s+)?(?:guaranteed|assured|promised)\b/gi,
+        /\byou\s+will\s+(?:get|receive|secure)\s+(?:admission|acceptance)\b/gi,
+      ]),
       message: "Remove any promise of guaranteed admission.",
     },
     {
       name: "No outcome guarantees",
-      passed: !/guaranteed\s+(job|employment|salary|success)|100%\s+(placement|employment)/i.test(
-        text,
-      ),
+      passed: !hasClaim(asset.content, [
+        /\bguaranteed\s+(?:(?:a\s+)?job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b/gi,
+        /\b100%\s+(?:placement|employment|job\s+placement)\b/gi,
+        /\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:a\s+)?(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\b/gi,
+        /\b(?:job(?:\s+placement)?|employment|salary|career\s+outcomes|success)\s+(?:is\s+)?(?:guaranteed|assured|promised)\b/gi,
+        /\byou\s+will\s+(?:get|receive|secure)\s+(?:a\s+)?(?:job|employment)\b/gi,
+      ]),
       message: "Remove any promise of guaranteed outcomes.",
     },
   ];
@@ -55,15 +74,15 @@ export function validateAsset(asset: Asset) {
       {
         name: "Headline length",
         passed:
-          (asset.content["headline"] ?? "").length > 0 &&
-          (asset.content["headline"] ?? "").length <= 30,
+          characterCount(asset.content["headline"] ?? "") > 0 &&
+          characterCount(asset.content["headline"] ?? "") <= 30,
         message: "Use a headline of 1–30 characters.",
       },
       {
         name: "Description length",
         passed:
-          (asset.content["description"] ?? "").length > 0 &&
-          (asset.content["description"] ?? "").length <= 90,
+          characterCount(asset.content["description"] ?? "") > 0 &&
+          characterCount(asset.content["description"] ?? "") <= 90,
         message: "Use a description of 1–90 characters.",
       },
     );

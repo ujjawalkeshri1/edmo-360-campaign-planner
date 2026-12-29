@@ -65,6 +65,10 @@ beforeEach(() => {
 describe("Event brief validation", () => {
   it("accepts the fictional example brief", () =>
     expect(briefSchema.safeParse(exampleBrief).success).toBe(true));
+  it("keeps the example event far enough in the future to use", () =>
+    expect(Date.parse(`${exampleBrief.event_date}T17:00:00Z`)).toBeGreaterThan(
+      Date.now() + 30 * 24 * 60 * 60 * 1000,
+    ));
   it("rejects an empty title, nonpositive budget and fractional goal", () =>
     expect(
       briefSchema.safeParse({ ...exampleBrief, event_title: "", budget: 0, registration_goal: 1.5 })
@@ -98,6 +102,19 @@ describe("Compliance", () => {
         asset({ content: { headline: "a".repeat(31), description: "b".repeat(91) } }),
       ).filter((c) => !c.passed),
     ).toHaveLength(2));
+  it("counts supplementary Unicode characters consistently at Google limits", () => {
+    const symbol = "\u{1F680}";
+    expect(
+      validateAsset(
+        asset({ content: { headline: symbol.repeat(30), description: symbol.repeat(90) } }),
+      ).every((check) => check.passed),
+    ).toBe(true);
+    expect(
+      validateAsset(
+        asset({ content: { headline: symbol.repeat(31), description: symbol.repeat(91) } }),
+      ).filter((check) => !check.passed),
+    ).toHaveLength(2);
+  });
   it("blocks admission and outcome guarantees", () =>
     expect(
       validateAsset(
@@ -109,6 +126,38 @@ describe("Compliance", () => {
         }),
       ).filter((c) => !c.passed),
     ).toHaveLength(2));
+  it("blocks promises even when a separate disclaimer is present", () => {
+    const checks = validateAsset(
+      asset({
+        channel: "Meta Ads",
+        content: {
+          headline: "Admission is not guaranteed",
+          description: "We guarantee you a job.",
+        },
+      }),
+    );
+    expect(checks.find((check) => check.name === "No outcome guarantees")?.passed).toBe(false);
+  });
+  it("does not treat a directly negated guarantee as a promise", () => {
+    const checks = validateAsset(
+      asset({ channel: "Meta Ads", content: { body: "There is no guaranteed admission." } }),
+    );
+    expect(checks.every((check) => check.passed)).toBe(true);
+  });
+  it("detects a guarantee split across content fields", () => {
+    const checks = validateAsset(
+      asset({ channel: "Meta Ads", content: { headline: "Guaranteed", description: "admission" } }),
+    );
+    expect(checks.find((check) => check.name === "No admission guarantees")?.passed).toBe(false);
+  });
+  it.each([
+    ["Admission is assured.", "No admission guarantees"],
+    ["We promise you a job.", "No outcome guarantees"],
+    ["You will get a job after graduation.", "No outcome guarantees"],
+  ])("blocks the claim %s", (text, rule) => {
+    const checks = validateAsset(asset({ channel: "Meta Ads", content: { body: text } }));
+    expect(checks.find((check) => check.name === rule)?.passed).toBe(false);
+  });
   it("blocks missing email consent", () =>
     expect(
       validateAsset(
